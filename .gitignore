@@ -1,0 +1,14 @@
+# signing key and its password: never commit these
+*.jks
+*.keystore
+keystore.txt
+keystore.properties
+
+# build tools and build output
+tools/
+build/
+*.class
+
+# scratch
+NOTES*.md
+.DS_Store
