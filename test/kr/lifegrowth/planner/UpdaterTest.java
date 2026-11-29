@@ -53,7 +53,10 @@ public final class UpdaterTest {
     }
 
     public static void main(String[] args) throws Exception {
-        byte[] bundled = Files.readAllBytes(new File(args[0]).toPath());
+        byte[] real = Files.readAllBytes(new File(args[0]).toPath());
+        Updater.Meta rm = Updater.parse(real);
+        ok(rm != null && rm.web >= 3 && rm.version.length() > 0 && rm.minShell >= 1 && rm.apkCode >= 3 && rm.apkUrl.startsWith("https://github.com/"), "the real page carries its tags");
+        byte[] bundled = page(real, 3, "1.2", 1, 3, "기준 화면", null);     // the same page with fixed numbers, so the steps below do not depend on the current release
         HttpServer srv = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         srv.createContext("/", new HttpHandler() {
             public void handle(HttpExchange x) throws java.io.IOException {
@@ -84,7 +87,7 @@ public final class UpdaterTest {
         File dir = Files.createTempDirectory("lgweb").toFile();
 
         Updater.Meta bm = Updater.parse(bundled);
-        ok(bm != null && bm.web == 3 && bm.version.equals("1.2") && bm.minShell == 1 && bm.apkCode == 3 && bm.apkUrl.startsWith("https://github.com/"), "the real page carries its tags");
+        ok(bm != null && bm.web == 3 && bm.version.equals("1.2") && bm.minShell == 1 && bm.apkCode == 3, "tags are read back");
         ok(bm.notes.length() > 0 && bm.sha.length() == 64, "notes and hash");
 
         // 1. nothing on the server yet (repository not created, or private)

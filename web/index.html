@@ -3,9 +3,9 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="lg-web" content="3">
-<meta name="lg-version" content="1.2">
-<meta name="lg-notes" content="앱을 열 때 새 버전을 확인합니다.">
+<meta name="lg-web" content="4">
+<meta name="lg-version" content="1.2.1">
+<meta name="lg-notes" content="업데이트가 잘 되는지 보는 첫 시험판입니다. 설정에 마지막으로 확인한 시각이 보입니다.">
 <meta name="lg-min-shell" content="1">
 <meta name="lg-apk-code" content="3">
 <meta name="lg-apk-url" content="https://github.com/engguinness/life-growth-planner/raw/main/dist/LIFE-GROWTH-Planner-v1.2.apk">
@@ -430,7 +430,7 @@ window.onUpdate=function(r){
   if(!r) return;
   UPDBUSY=false;
   if(r.status==='page'||r.status==='apk'){ UPD=r; UPDHIDE=false; UPDMSG='새 버전이 있습니다. 화면 맨 위 카드에서 받을 수 있습니다.'; }
-  else { UPD=null; UPDMSG = r.status==='latest'?'최신 버전입니다.' : r.status==='failed'?'업데이트를 적용하지 못했습니다. 다음에 다시 확인합니다.' :
+  else { UPD=null; UPDMSG = r.status==='latest'?'최신 버전입니다 · '+('0'+new Date().getHours()).slice(-2)+':'+('0'+new Date().getMinutes()).slice(-2)+' 확인' : r.status==='failed'?'업데이트를 적용하지 못했습니다. 다음에 다시 확인합니다.' :
     r.status==='offline'?'인터넷에 연결되지 않아 확인하지 못했습니다.' : r.status==='auth'?'토큰이 맞지 않거나 기한이 지났습니다. 새 토큰을 넣어 주세요.' :
     r.status==='invalid'?'받은 파일이 온전하지 않아 쓰지 않았습니다. 잠시 뒤 다시 확인해 주세요.' : '업데이트 파일을 찾지 못했습니다. 저장소가 비공개라면 아래에 토큰을 넣어 주세요.'; }
   showUpd(); var m=document.getElementById('updmsg'); if(m) m.textContent=UPDMSG;
@@ -583,7 +583,7 @@ function selftest(){
     UI.n=9; render(); ACT.cyc(document.querySelector('[data-a=cyc]')); if(S.days[9].todos[0].st!==2) throw 'cycle';
     setp('days.9.q','x'); if(S.days[9].q!=='x') throw 'setp';
     // 4. updates, with a stand-in for the Android shell
-    if(VER!=='1.2'&&!/^\d/.test(VER)) throw 'version tag'; if(!(WEB>0)) throw 'web tag';
+    if(!/^\d/.test(VER)) throw 'version tag'; if(!(WEB>0)) throw 'web tag';
     var calls=[], last=function(){ return calls[calls.length-1]; };
     window.Android=fakeShell(calls);
     UI.tab='today'; UI.n=9; render(); bootUpdate(); if(calls.join()!=='ready,check:false') throw 'upd boot '+calls;
