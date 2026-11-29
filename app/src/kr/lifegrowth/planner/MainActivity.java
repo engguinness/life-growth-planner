@@ -9,6 +9,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -28,8 +30,18 @@ import java.io.OutputStream;
 
 public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 7, REQ_EXPORT = 21, REQ_IMPORT = 22;
+    // Where the newest screen lives. A public repository is read from the first address; a private one
+    // through the second, with a read-only token the user typed into the settings screen.
+    private static final String PAGE_URL = "https://raw.githubusercontent.com/engguinness/life-growth-planner/main/web/index.html";
+    private static final String PAGE_API = "https://api.github.com/repos/engguinness/life-growth-planner/contents/web/index.html?ref=main";
+    private static final long RECHECK_MS = 30 * 60 * 1000L;
     private WebView web;
     private String pendingExport;
+    private Updater updater;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private int loadGen;                 // counts page loads, so a late timer cannot act on a newer page
+    private volatile boolean checking;
+    private volatile long lastCheck;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -53,13 +65,102 @@ public class MainActivity extends Activity {
                 }
                 return true;
             }
+
+            @Override
+            public void onPageFinished(WebView v, String url) {
+                watchNewPage();
+            }
         });
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "Android");
         setContentView(web);
         Notifier.ensureChannel(this);
         Scheduler.scheduleAll(this);
-        web.loadUrl("file:///android_asset/index.html");
+        updater = new Updater(new File(getFilesDir(), "web"), PAGE_URL, PAGE_API, versionCode(), readAsset("index.html"));
+        updater.rollbackIfPending();     // the last update never came up before the app was closed: go back first
+        loadPage();
+    }
+
+    /** Shows the downloaded page when there is a good one, otherwise the page inside the app file. */
+    private void loadPage() {
+        loadGen++;
+        byte[] page = updater.activePage();
+        if (page == null) {
+            web.loadUrl("file:///android_asset/index.html");
+            return;
+        }
+        try {
+            web.loadDataWithBaseURL("file:///android_asset/", new String(page, "UTF-8"), "text/html", "UTF-8", null);
+        } catch (Exception e) {
+            web.loadUrl("file:///android_asset/index.html");
+        }
+    }
+
+    /**
+     * A freshly applied page has a few seconds to report that it drew its first screen (Android.pageReady).
+     * If it does not, the update is undone and the page shown before comes back.
+     */
+    private void watchNewPage() {
+        if (!updater.pending()) return;
+        final int gen = loadGen;
+        ui.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (gen == loadGen && updater.rollbackIfPending()) loadPage();
+            }
+        }, 6000);
+    }
+
+    private void startCheck(final boolean manual) {
+        if (checking) return;
+        checking = true;
+        lastCheck = System.currentTimeMillis();
+        final String token = getSharedPreferences("lg", 0).getString("updToken", "");
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String json;
+                try {
+                    json = updater.check(manual, token);
+                } catch (Throwable t) {
+                    json = "{\"status\":\"offline\",\"manual\":" + manual + "}";
+                }
+                checking = false;
+                js("window.onUpdate && window.onUpdate(" + json + ")");
+            }
+        }).start();
+    }
+
+    private int versionCode() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private byte[] readAsset(String name) {
+        try {
+            InputStream in = getAssets().open(name);
+            try {
+                ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                return bo.toByteArray();
+            } finally {
+                in.close();
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // The app often stays open for days. The page asks for a check when it starts; coming back to the front asks again.
+        if (lastCheck != 0 && System.currentTimeMillis() - lastCheck > RECHECK_MS) startCheck(false);
     }
 
     @Override
@@ -233,6 +334,75 @@ public class MainActivity extends Activity {
                     }
                 }
             });
+        }
+
+        /** versionCode of this app file. */
+        @JavascriptInterface
+        public int shell() {
+            return versionCode();
+        }
+
+        /** The page drew its first screen. */
+        @JavascriptInterface
+        public void pageReady() {
+            updater.ready();
+        }
+
+        /** Which page is showing, as JSON; see Updater.stateJson(). */
+        @JavascriptInterface
+        public String updateState() {
+            return updater.stateJson();
+        }
+
+        /** Looks for a new version in the background; the answer arrives at window.onUpdate. */
+        @JavascriptInterface
+        public void updateCheck(boolean manual) {
+            startCheck(manual);
+        }
+
+        /** Puts the downloaded page in place and reloads. The page has written its records out before calling this. */
+        @JavascriptInterface
+        public void updateApply() {
+            new Thread(new Runnable() {
+                @Override
+                public void run() {
+                    final boolean ok = updater.apply();
+                    runOnUiThread(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (ok) loadPage();
+                            else web.evaluateJavascript("window.onUpdate && window.onUpdate({\"status\":\"failed\"})", null);
+                        }
+                    });
+                }
+            }).start();
+        }
+
+        /** Opens a download link (the new app file) in the browser. */
+        @JavascriptInterface
+        public void openUrl(final String url) {
+            if (url == null || !url.startsWith("https://")) return;
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (Exception e) {
+                        // no browser
+                    }
+                }
+            });
+        }
+
+        /** Read-only GitHub token for a private repository. Kept in this app's private settings; an empty value removes it. */
+        @JavascriptInterface
+        public void setUpdateToken(String token) {
+            getSharedPreferences("lg", 0).edit().putString("updToken", token == null ? "" : token.trim()).apply();
+        }
+
+        @JavascriptInterface
+        public boolean hasUpdateToken() {
+            return getSharedPreferences("lg", 0).getString("updToken", "").length() > 0;
         }
 
         @JavascriptInterface

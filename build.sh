@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds the signed APK from app/ (manifest, resources, Java sources) and web/ (the page and its texts).
+# Builds the signed APK from app/ (manifest, resources, Java sources) and web/index.html (the screen).
 # Result: dist/LIFE-GROWTH-Planner-v<versionName>.apk
 #
 # Needs
@@ -18,20 +18,27 @@ KS=${LG_KEYSTORE:-lifegrowth.jks}
 ALIAS=${LG_KEY_ALIAS:-lg}
 PW=${LG_KEYSTORE_PASS:-$(cat keystore.txt)}
 
-# web/index.tpl.html + web/data.json (daily questions, weekly missions) -> app/assets/index.html
+# web/index.html is the whole screen; the copy inside the app file is the one shown until a newer one is downloaded
+cp web/index.html app/assets/index.html
 python3 - <<'PY'
-import json, re
-t = open('web/index.tpl.html', encoding='utf-8').read()
-data = json.load(open('web/data.json', encoding='utf-8'))
-ver = re.search(r'android:versionName="([^"]+)"', open('app/AndroidManifest.xml', encoding='utf-8').read()).group(1)
-open('app/assets/index.html', 'w', encoding='utf-8').write(t.replace('__DATA__', json.dumps(data, ensure_ascii=False)).replace('__VER__', ver))
+import re, sys
+page = open('web/index.html', encoding='utf-8').read()
+man = open('app/AndroidManifest.xml', encoding='utf-8').read()
+tag = lambda n: re.search(r'<meta name="lg-%s" content="([^"]*)"' % n, page).group(1)
+code = re.search(r'android:versionCode="(\d+)"', man).group(1); name = re.search(r'android:versionName="([^"]+)"', man).group(1)
+problems = []
+if tag('apk-code') != code: problems.append('lg-apk-code %s != versionCode %s' % (tag('apk-code'), code))
+if not tag('apk-url').endswith('LIFE-GROWTH-Planner-v%s.apk' % name): problems.append('lg-apk-url does not point at v%s' % name)
+if int(tag('min-shell')) > int(code): problems.append('lg-min-shell is above this versionCode')
+if page.find('<!--LG-PLANNER-PAGE-->') > 600 or not page.rstrip().endswith('</html>'): problems.append('page marker or closing tag missing')
+if problems: sys.exit('build.sh: ' + '; '.join(problems))
 PY
 VER=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
 
 rm -rf build && mkdir -p build/gen build/classes build/dex build/out dist
 "$AAPT" compile --dir app/res -o build/res.zip
 "$AAPT" link -o build/base.apk -I tools/android.jar --manifest app/AndroidManifest.xml --java build/gen -A app/assets build/res.zip
-javac -source 8 -target 8 -bootclasspath tools/android.jar -Xlint:-options -d build/classes $(find app/src build/gen -name "*.java") 2>&1 | grep -v "^Picked up\|^Note:" || true
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath tools/android.jar -Xlint:-options -d build/classes $(find app/src build/gen -name "*.java") 2>&1 | grep -v "^Picked up\|^Note:" || true
 java -cp "$D8JAR" com.android.tools.r8.D8 --release --min-api 26 --lib tools/android.jar --output build/dex $(find build/classes -name "*.class") 2>&1 | grep -v "^Picked up" || true
 python3 -c "
 import zipfile, shutil
