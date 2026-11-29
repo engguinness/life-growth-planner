@@ -7,14 +7,18 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.net.http.SslError;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.webkit.JavascriptInterface;
+import android.webkit.SslErrorHandler;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -27,21 +31,21 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.HashMap;
+import java.util.Map;
 
 public class MainActivity extends Activity {
     private static final int REQ_NOTIF = 7, REQ_EXPORT = 21, REQ_IMPORT = 22;
-    // Where the newest screen lives. A public repository is read from the first address; a private one
-    // through the second, with a read-only token the user typed into the settings screen.
-    private static final String PAGE_URL = "https://raw.githubusercontent.com/engguinness/life-growth-planner/main/web/index.html";
-    private static final String PAGE_API = "https://api.github.com/repos/engguinness/life-growth-planner/contents/web/index.html?ref=main";
-    private static final long RECHECK_MS = 30 * 60 * 1000L;
+    // The screen is one web page. SITE is where its newest copy is published; LOCAL is the copy inside the app file.
+    private static final String SITE = "https://engguinness.github.io/life-growth-planner/web/";
+    private static final String LOCAL = "file:///android_asset/index.html";
+    private static final int KEPT = 1, FRESH = 2, INSIDE = 3;
     private WebView web;
     private String pendingExport;
-    private Updater updater;
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private int showing;                 // KEPT, FRESH or INSIDE
     private int loadGen;                 // counts page loads, so a late timer cannot act on a newer page
-    private volatile boolean checking;
-    private volatile long lastCheck;
+    private volatile boolean ready;      // the page has drawn its first screen
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -56,10 +60,10 @@ public class MainActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-                Uri u = r.getUrl();
-                if ("file".equals(u.getScheme())) return false;
+                String u = r.getUrl().toString();
+                if (u.startsWith(SITE) || u.startsWith("file:///android_asset/")) return false;
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, u));
+                    startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl()));     // anything else opens in the browser, never in here
                 } catch (Exception e) {
                     // no app can open the link
                 }
@@ -67,8 +71,24 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame() && r.getUrl().toString().startsWith(SITE)) fallBack(loadGen);
+            }
+
+            @Override
+            public void onReceivedHttpError(WebView v, WebResourceRequest r, WebResourceResponse resp) {
+                if (r.isForMainFrame() && r.getUrl().toString().startsWith(SITE)) fallBack(loadGen);   // e.g. the site is not published yet
+            }
+
+            @Override
+            public void onReceivedSslError(WebView v, SslErrorHandler h, SslError e) {
+                h.cancel();
+                fallBack(loadGen);
+            }
+
+            @Override
             public void onPageFinished(WebView v, String url) {
-                watchNewPage();
+                v.getSettings().setCacheMode(WebSettings.LOAD_DEFAULT);     // from here on the page's own "is there a newer copy?" request reaches the site
             }
         });
         web.setWebChromeClient(new WebChromeClient());
@@ -76,59 +96,54 @@ public class MainActivity extends Activity {
         setContentView(web);
         Notifier.ensureChannel(this);
         Scheduler.scheduleAll(this);
-        updater = new Updater(new File(getFilesDir(), "web"), PAGE_URL, PAGE_API, versionCode(), readAsset("index.html"));
-        updater.rollbackIfPending();     // the last update never came up before the app was closed: go back first
-        loadPage();
-    }
-
-    /** Shows the downloaded page when there is a good one, otherwise the page inside the app file. */
-    private void loadPage() {
-        loadGen++;
-        byte[] page = updater.activePage();
-        if (page == null) {
-            web.loadUrl("file:///android_asset/index.html");
-            return;
-        }
-        try {
-            web.loadDataWithBaseURL("file:///android_asset/", new String(page, "UTF-8"), "text/html", "UTF-8", null);
-        } catch (Exception e) {
-            web.loadUrl("file:///android_asset/index.html");
-        }
+        // After a kept copy failed to come up, the copy inside the app file opens first for a while, so the app never starts with a long blank wait.
+        show(getSharedPreferences("lg", 0).getLong("skipSite", 0) > System.currentTimeMillis() ? INSIDE : KEPT);
     }
 
     /**
-     * A freshly applied page has a few seconds to report that it drew its first screen (Android.pageReady).
-     * If it does not, the update is undone and the page shown before comes back.
+     * KEPT    the copy kept from the last visit: opens at once and needs no connection (the site itself when nothing is kept yet)
+     * FRESH   asks the site for the newest copy
+     * INSIDE  the copy inside the app file
+     * A copy that fails, or has not drawn its first screen in time, gives way to the next safer one: FRESH, KEPT, INSIDE.
      */
-    private void watchNewPage() {
-        if (!updater.pending()) return;
-        final int gen = loadGen;
+    private void show(int which) {
+        final int gen = ++loadGen;
+        showing = which;
+        ready = false;
+        WebSettings s = web.getSettings();
+        if (which == INSIDE) {
+            s.setCacheMode(WebSettings.LOAD_DEFAULT);
+            web.loadUrl(LOCAL);
+            return;
+        }
+        if (which == KEPT) {
+            s.setCacheMode(WebSettings.LOAD_CACHE_ELSE_NETWORK);
+            web.loadUrl(SITE);
+        } else {
+            s.setCacheMode(WebSettings.LOAD_DEFAULT);
+            Map<String, String> ask = new HashMap<String, String>();
+            ask.put("Cache-Control", "no-cache");
+            web.loadUrl(SITE, ask);
+        }
+        final boolean kept = which == KEPT;
         ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                if (gen == loadGen && updater.rollbackIfPending()) loadPage();
+                if (ready || gen != loadGen) return;
+                if (kept) getSharedPreferences("lg", 0).edit().putLong("skipSite", System.currentTimeMillis() + 60 * 60 * 1000L).apply();
+                fallBack(gen);
             }
-        }, 6000);
+        }, kept ? 7000 : 9000);
     }
 
-    private void startCheck(final boolean manual) {
-        if (checking) return;
-        checking = true;
-        lastCheck = System.currentTimeMillis();
-        final String token = getSharedPreferences("lg", 0).getString("updToken", "");
-        new Thread(new Runnable() {
+    private void fallBack(final int gen) {
+        ui.postDelayed(new Runnable() {
             @Override
             public void run() {
-                String json;
-                try {
-                    json = updater.check(manual, token);
-                } catch (Throwable t) {
-                    json = "{\"status\":\"offline\",\"manual\":" + manual + "}";
-                }
-                checking = false;
-                js("window.onUpdate && window.onUpdate(" + json + ")");
+                if (gen != loadGen || ready || showing == INSIDE) return;
+                show(showing == FRESH ? KEPT : INSIDE);
             }
-        }).start();
+        }, 150);
     }
 
     private int versionCode() {
@@ -137,30 +152,6 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return 0;
         }
-    }
-
-    private byte[] readAsset(String name) {
-        try {
-            InputStream in = getAssets().open(name);
-            try {
-                ByteArrayOutputStream bo = new ByteArrayOutputStream();
-                byte[] buf = new byte[16384];
-                int n;
-                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
-                return bo.toByteArray();
-            } finally {
-                in.close();
-            }
-        } catch (Exception e) {
-            return null;
-        }
-    }
-
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // The app often stays open for days. The page asks for a check when it starts; coming back to the front asks again.
-        if (lastCheck != 0 && System.currentTimeMillis() - lastCheck > RECHECK_MS) startCheck(false);
     }
 
     @Override
@@ -336,73 +327,28 @@ public class MainActivity extends Activity {
             });
         }
 
-        /** versionCode of this app file. */
-        @JavascriptInterface
-        public int shell() {
-            return versionCode();
-        }
-
         /** The page drew its first screen. */
         @JavascriptInterface
         public void pageReady() {
-            updater.ready();
+            ready = true;
+            if (showing != INSIDE) getSharedPreferences("lg", 0).edit().remove("skipSite").apply();
         }
 
-        /** Which page is showing, as JSON; see Updater.stateJson(). */
+        /** Loads the newest copy of the page from the site; the page calls this after "지금 업데이트". */
         @JavascriptInterface
-        public String updateState() {
-            return updater.stateJson();
-        }
-
-        /** Looks for a new version in the background; the answer arrives at window.onUpdate. */
-        @JavascriptInterface
-        public void updateCheck(boolean manual) {
-            startCheck(manual);
-        }
-
-        /** Puts the downloaded page in place and reloads. The page has written its records out before calling this. */
-        @JavascriptInterface
-        public void updateApply() {
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    final boolean ok = updater.apply();
-                    runOnUiThread(new Runnable() {
-                        @Override
-                        public void run() {
-                            if (ok) loadPage();
-                            else web.evaluateJavascript("window.onUpdate && window.onUpdate({\"status\":\"failed\"})", null);
-                        }
-                    });
-                }
-            }).start();
-        }
-
-        /** Opens a download link (the new app file) in the browser. */
-        @JavascriptInterface
-        public void openUrl(final String url) {
-            if (url == null || !url.startsWith("https://")) return;
+        public void refresh() {
             runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (Exception e) {
-                        // no browser
-                    }
+                    show(FRESH);
                 }
             });
         }
 
-        /** Read-only GitHub token for a private repository. Kept in this app's private settings; an empty value removes it. */
+        /** {"shell":4,"source":"site"} or "local" when the copy inside the app file is showing. */
         @JavascriptInterface
-        public void setUpdateToken(String token) {
-            getSharedPreferences("lg", 0).edit().putString("updToken", token == null ? "" : token.trim()).apply();
-        }
-
-        @JavascriptInterface
-        public boolean hasUpdateToken() {
-            return getSharedPreferences("lg", 0).getString("updToken", "").length() > 0;
+        public String shellInfo() {
+            return "{\"shell\":" + versionCode() + ",\"source\":\"" + (showing == INSIDE ? "local" : "site") + "\"}";
         }
 
         @JavascriptInterface

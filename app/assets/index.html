@@ -3,20 +3,15 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="lg-web" content="3">
-<meta name="lg-version" content="1.2">
-<meta name="lg-notes" content="앱을 열 때 새 버전을 확인합니다.">
-<meta name="lg-min-shell" content="1">
-<meta name="lg-apk-code" content="3">
-<meta name="lg-apk-url" content="https://github.com/engguinness/life-growth-planner/raw/main/dist/LIFE-GROWTH-Planner-v1.2.apk">
+<meta name="lg-web" content="5">
+<meta name="lg-version" content="1.3">
+<meta name="lg-notes" content="앱을 열 때 새 버전이 있으면 맨 위에 알려 줍니다.">
 <!--
-  This one file is the whole app screen. The Android app downloads it from the main branch every time it is opened
-  and offers it as an update when it differs from the copy it is showing.
-  After changing anything here:  raise lg-web by 1, set lg-version and lg-notes (shown on the update card), then push.
-  lg-min-shell  lowest app-file build (versionCode) this page can run on. Raise it only when the page needs new Android code;
-                phones with an older app file are then sent to lg-apk-url instead.
-  lg-apk-code / lg-apk-url  the newest app file in dist/.
-  The first comment line (LG-PLANNER-PAGE) and the closing html tag are how the app recognises a complete download: keep both.
+  This one file is the whole app screen. It is published as a web page (GitHub Pages serves the main branch),
+  and the Android app simply opens that page. The app shows the copy it kept from its last visit, so it opens at once
+  and works without a connection; the page then asks the site whether a newer copy exists and, if so, puts a card at the top.
+  After changing anything here:  raise lg-web by 1, set lg-version and lg-notes (shown on the update card), then push to main.
+  The first comment line (LG-PLANNER-PAGE) and the closing html tag are how a complete file is recognised: keep both.
 -->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>LIFE &amp; GROWTH</title>
@@ -398,57 +393,56 @@ function vSet(){
       '<button class="btn wide" data-a="testnotif">테스트 알림 보내기</button><p class="note">알림이 오지 않으면 휴대전화 설정의 배터리 항목에서 이 앱을 ‘제한 없음’으로 바꿔 주세요.</p>')+
     card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
     card('BACKUP','백업','<button class="btn wide" data-a="export">파일로 내보내기</button><button class="btn wide" data-a="import">파일에서 불러오기</button><p class="note">기록은 이 휴대전화 안에만 저장됩니다. 앱을 지우거나 기기를 바꾸기 전에 내보내 두세요.</p>')+
-    card('UPDATE','새 버전',row('지금 버전','<span class="st">'+esc(VER)+'</span><span class="hint" style="margin:0 0 0 8px">'+(hasUpd()?'화면 '+WEB+' · 앱 파일 '+(SHELL.shell||'?')+(SHELL.source==='downloaded'?' · 내려받은 화면':''):'앱에서만 확인합니다')+'</span>')+
-      '<button class="btn wide" data-a="updcheck">업데이트 확인</button><p class="note" id="updmsg">'+esc(UPDMSG||'앱을 열 때마다 새 버전이 있는지 확인합니다.')+'</p>'+
-      (hasUpd()&&Android.setUpdateToken?row('비공개 토큰','<input class="in" type="password" id="updtok" autocomplete="off" placeholder="'+(SHELL.token?'저장됨 · 바꾸려면 새로 입력':'저장소가 비공개일 때만')+'"><button class="btn sm" data-a="updtoken">저장</button>')+
-        '<p class="note">저장소가 공개면 비워 둡니다. 비공개면 GitHub에서 이 저장소의 Contents 읽기 전용 토큰을 만들어 붙여 넣습니다. 토큰은 이 휴대전화 안에만 저장되고, 빈칸으로 저장하면 지워집니다.</p>':''))+
+    card('UPDATE','새 버전',row('지금 버전','<span class="st">'+esc(VER)+'</span><span class="hint" style="margin:0 0 0 8px">화면 '+WEB+(SHELL.shell?' · 앱 파일 '+SHELL.shell:'')+(SHELL.source==='local'?' · 앱 안에 든 화면':'')+'</span>')+
+      '<button class="btn wide" data-a="updcheck">업데이트 확인</button><p class="note" id="updmsg">'+esc(UPDMSG||'앱을 열 때마다 새 버전이 있는지 확인합니다.')+'</p>')+
     card('RESET','전부 지우기','<button class="btn wide" style="border-color:#b3261e;color:#b3261e" data-a="reset">모든 기록 지우기</button>')+
     '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 '+esc(VER)+'</p>';
 }
 // ---- updates ----
-// The Android shell downloads this very file from GitHub when the app is opened and reports what it found through
-// window.onUpdate. A new page is applied by the shell (no reinstall); a new app file can only be offered as a download.
+// The screen is this one file, published as a web page. The app opens the copy it kept from its last visit; this code then
+// asks the site whether a newer one exists and, if so, shows a card. "지금 업데이트" makes the app load the site again.
+// Nothing is installed, and the app itself downloads no files: it is a page being reloaded.
+var SITE='https://engguinness.github.io/life-growth-planner/web/';
 function meta(n){ var m=document.querySelector('meta[name="lg-'+n+'"]'); return m?m.getAttribute('content'):''; }
 var VER=meta('version')||'?', WEB=+meta('web')||0;
-var UPD=null, UPDHIDE=false, UPDBUSY=false, UPDMSG='', NOTE='', SHELL={};
-function hasUpd(){ return !!(window.Android&&Android.updateCheck); }
+var UPD=null, UPDHIDE=false, UPDBUSY=false, UPDMSG='', NOTE='', SHELL={}, CHECKED=0;
+function canCheck(){ return !!(window.Android&&Android.refresh) || location.protocol==='https:'; }
+function tagOf(text,n){ var m=new RegExp('<meta name="lg-'+n+'" content="([^"]*)"').exec(text); return m?m[1].replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'):''; }
 function updCard(){
   var h=NOTE?'<section class="card upd ok" data-a="updnote"><h2><b>UPDATE</b>'+esc(NOTE)+'</h2></section>':'';
   if(!UPD||UPDHIDE) return h;
-  var notes=UPD.notes?'<p class="unote">'+esc(UPD.notes)+'</p>':'', later='<button class="btn" data-a="updlater">나중에</button>';
-  if(UPD.status==='page') return h+'<section class="card upd"><h2><b>UPDATE</b>새 버전이 있습니다 · '+esc(UPD.version||'')+'</h2>'+notes+
-    '<div class="ubtn"><button class="btn fill" data-a="updapply">'+(UPDBUSY?'바꾸는 중…':'지금 업데이트')+'</button>'+later+'</div>'+
+  return h+'<section class="card upd"><h2><b>UPDATE</b>새 버전이 있습니다 · '+esc(UPD.version||'')+'</h2>'+(UPD.notes?'<p class="unote">'+esc(UPD.notes)+'</p>':'')+
+    '<div class="ubtn"><button class="btn fill" data-a="updapply">'+(UPDBUSY?'바꾸는 중…':'지금 업데이트')+'</button><button class="btn" data-a="updlater">나중에</button></div>'+
     '<p class="note">누르면 바로 바뀝니다. 다시 설치하지 않고, 적어 둔 기록은 그대로입니다.</p></section>';
-  if(UPD.status==='apk') return h+'<section class="card upd"><h2><b>UPDATE</b>'+(UPD.apk&&UPD.apk.required?'앱 파일을 새로 깔아야 하는 업데이트입니다':'새 앱 파일이 있습니다')+' · '+esc(UPD.version||'')+'</h2>'+notes+
-    '<div class="ubtn"><button class="btn fill" data-a="updapk">앱 파일 내려받기</button>'+later+'</div>'+
-    '<p class="note">내려받은 파일을 열어 설치하면 지금 앱 위에 덮어 깔립니다. 적어 둔 기록은 그대로입니다.</p></section>';
-  return h;
 }
 // Redraws only the box at the top, so a card can appear while a line is being typed without closing the keyboard.
 function showUpd(){ var b=document.getElementById('updbox'); if(b) b.innerHTML=updCard(); }
-window.onUpdate=function(r){
-  if(!r) return;
-  UPDBUSY=false;
-  if(r.status==='page'||r.status==='apk'){ UPD=r; UPDHIDE=false; UPDMSG='새 버전이 있습니다. 화면 맨 위 카드에서 받을 수 있습니다.'; }
-  else { UPD=null; UPDMSG = r.status==='latest'?'최신 버전입니다.' : r.status==='failed'?'업데이트를 적용하지 못했습니다. 다음에 다시 확인합니다.' :
-    r.status==='offline'?'인터넷에 연결되지 않아 확인하지 못했습니다.' : r.status==='auth'?'토큰이 맞지 않거나 기한이 지났습니다. 새 토큰을 넣어 주세요.' :
-    r.status==='invalid'?'받은 파일이 온전하지 않아 쓰지 않았습니다. 잠시 뒤 다시 확인해 주세요.' : '업데이트 파일을 찾지 못했습니다. 저장소가 비공개라면 아래에 토큰을 넣어 주세요.'; }
-  showUpd(); var m=document.getElementById('updmsg'); if(m) m.textContent=UPDMSG;
-};
-// Called once when the page has come up. pageReady() is what tells the shell the page works; a page that cannot
-// draw its first screen never says so, and the shell then goes back to the page it showed before.
-function bootUpdate(){
-  if(!hasUpd()) return;
-  try{
-    if(!document.querySelector('#v .card.err')) Android.pageReady();
-    SHELL=JSON.parse(Android.updateState()||'{}'); SHELL.token=!!(Android.hasUpdateToken&&Android.hasUpdateToken());
-    if(SHELL.just==='updated'){ NOTE='업데이트했습니다 · 버전 '+VER; setTimeout(function(){ NOTE=''; showUpd(); },8000); }
-    if(SHELL.just==='rolledback') NOTE='새 버전을 여는 데 실패해서 이전 화면으로 되돌렸습니다 · 누르면 닫힙니다';
-    if(NOTE) showUpd();
-    if(UI.tab==='set'&&!needGoals()) render(true);        // the settings card shows the build numbers read just above
-    Android.updateCheck(false);
-  }catch(e){}
+function setMsg(t){ UPDMSG=t; var m=document.getElementById('updmsg'); if(m) m.textContent=t; }
+function hhmm(){ var d=new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+// Asks the site for the current file. A complete planner page with a higher lg-web number is a new version.
+function checkNew(manual){
+  if(!canCheck()){ if(manual) alert('앱에서만 동작합니다.'); return Promise.resolve(); }
+  if(manual) setMsg('확인하는 중…');
+  CHECKED=Date.now();
+  return fetch(SITE,{cache:'no-cache'}).then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(t){
+    var web=+tagOf(t,'web')||0;
+    if(t.indexOf('<!--LG-PLANNER-PAGE-->')<0||t.replace(/\s+$/,'').slice(-7)!=='</html>'||!web){ setMsg('받은 파일이 온전하지 않습니다. 잠시 뒤 다시 확인해 주세요.'); return; }
+    if(web>WEB){ UPD={web:web,version:tagOf(t,'version'),notes:tagOf(t,'notes')}; UPDHIDE=false; UPDBUSY=false; showUpd(); setMsg('새 버전이 있습니다. 화면 맨 위 카드에서 바꿀 수 있습니다.'); }
+    else { UPD=null; showUpd(); setMsg('최신 버전입니다 · '+hhmm()+' 확인'); }
+  }).catch(function(){ setMsg('인터넷에 연결되지 않았거나 업데이트 주소가 아직 열리지 않아 확인하지 못했습니다.'); });
 }
+// Called once when the first screen is up. pageReady() tells the app that this copy of the page works; a copy that
+// cannot draw its first screen never says so, and the app then falls back to a safer copy.
+function bootUpdate(){
+  try{ if(window.Android&&Android.pageReady&&!document.querySelector('#v .card.err')) Android.pageReady(); }catch(e){}
+  try{ SHELL=window.Android&&Android.shellInfo?JSON.parse(Android.shellInfo()||'{}'):{}; }catch(e){ SHELL={}; }
+  if(S.seen&&WEB>S.seen){ NOTE='업데이트했습니다 · 버전 '+VER; showUpd(); setTimeout(function(){ NOTE=''; showUpd(); },8000); }   // a newer page than the one this phone saw last
+  if(S.seen!==WEB){ S.seen=WEB; save(); }
+  if(UI.tab==='set'&&!needGoals()) render(true);
+  if(canCheck()) setTimeout(function(){ checkNew(false); },2500);
+}
+// The app often stays open for days: look again when it comes back to the front, at most every half hour.
+document.addEventListener('visibilitychange',function(){ if(!document.hidden&&canCheck()&&CHECKED&&Date.now()-CHECKED>30*60*1000) checkNew(false); });
 function render(keep){
   var y=window.scrollY, html='', gate=needGoals(), nav=document.getElementById('nav');
   try{ html = gate?vGate():UI.tab==='today'?vToday():UI.tab==='week'?vWeek():UI.tab==='board'?vBoard():UI.tab==='map'?vMap():vSet(); }
@@ -495,11 +489,10 @@ var ACT={
     if(window.Android) Android.exportFile(name,text); else { var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'application/json'})); a.download=name; a.click(); } },
   import:function(){ if(window.Android) Android.importFile(); else { var f=document.createElement('input'); f.type='file'; f.onchange=function(){ var r=new FileReader(); r.onload=function(){ window.onImport(r.result); }; r.readAsText(f.files[0]); }; f.click(); } },
   reset:function(){ if(confirm('모든 기록을 지웁니다. 되돌릴 수 없습니다.')){ S=fresh(); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); } },
-  updcheck:function(){ if(!hasUpd()){ alert('앱에서만 동작합니다.'); return; } UPDMSG='확인하는 중…'; var m=document.getElementById('updmsg'); if(m) m.textContent=UPDMSG; Android.updateCheck(true); },
-  updapply:function(el){ if(UPDBUSY||!hasUpd()) return; UPDBUSY=true; if(el) el.textContent='바꾸는 중…'; window.flush(); Android.updateApply(); },   // records are written out first; the shell then swaps the page and reloads
-  updapk:function(){ if(hasUpd()&&UPD&&UPD.apk&&UPD.apk.url) Android.openUrl(UPD.apk.url); },
-  updtoken:function(){ var el=document.getElementById('updtok'), v=el?el.value.trim():''; Android.setUpdateToken(v); SHELL.token=!!v; el.value=''; el.placeholder=v?'저장됨 · 바꾸려면 새로 입력':'저장소가 비공개일 때만'; ACT.updcheck(); },   // then checks at once, so a wrong token shows immediately
-  updlater:function(){ UPDHIDE=true; showUpd(); },                                                           // until the app is opened again
+  updcheck:function(){ checkNew(true); },
+  updapply:function(el){ if(UPDBUSY) return; UPDBUSY=true; if(el) el.textContent='바꾸는 중…'; window.flush();     // records are written out before the page is replaced
+    if(window.Android&&Android.refresh) Android.refresh(); else location.reload(); },
+  updlater:function(){ UPDHIDE=true; showUpd(); },                                                              // until the app is opened again
   updnote:function(){ NOTE=''; showUpd(); }
 };
 window.onImport=function(text){ try{ var s=JSON.parse(text); if(!s||typeof s!=='object'||!s.days) throw 0; if(!confirm('불러온 파일로 지금 기록을 바꿉니다.')) return; var o=fresh(); for(var k in s) o[k]=s[k]; S=norm(o); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); askOnce(); }catch(e){ alert('이 앱의 백업 파일이 아닙니다.'); } };
@@ -538,8 +531,7 @@ function demo(){
 // A stand-in for the Android shell, for the self-test and for previews in a desktop browser.
 function fakeShell(calls){
   return {load:function(){return '';},save:function(){},setAlarms:function(){},notifState:function(){return 'granted';},exactOk:function(){return true;},askNotif:function(){},testNotif:function(){},
-    updateCheck:function(m){calls.push('check:'+m);},updateApply:function(){calls.push('apply');},pageReady:function(){calls.push('ready');},openUrl:function(u){calls.push('open:'+u);},
-    updateState:function(){return '{"shell":3,"web":3,"source":"bundled","just":""}';},setUpdateToken:function(t){calls.push('token:'+t);},hasUpdateToken:function(){return false;}};
+    pageReady:function(){calls.push('ready');},refresh:function(){calls.push('refresh');},shellInfo:function(){return '{"shell":4,"source":"site"}';}};
 }
 function selftest(){
   try{
@@ -582,36 +574,50 @@ function selftest(){
     UI.n=14; render(); if(document.getElementById('v').textContent.indexOf('REVIEW DAY')<0) throw 'seventh';
     UI.n=9; render(); ACT.cyc(document.querySelector('[data-a=cyc]')); if(S.days[9].todos[0].st!==2) throw 'cycle';
     setp('days.9.q','x'); if(S.days[9].q!=='x') throw 'setp';
-    // 4. updates, with a stand-in for the Android shell
-    if(VER!=='1.2'&&!/^\d/.test(VER)) throw 'version tag'; if(!(WEB>0)) throw 'web tag';
-    var calls=[], last=function(){ return calls[calls.length-1]; };
+    // 4. updates, with stand-ins for the Android shell and for the site
+    if(!/^\d/.test(VER)) throw 'version tag'; if(!(WEB>0)) throw 'web tag';
+    var calls=[], last=function(){ return calls[calls.length-1]; }, realFetch=window.fetch, site=null;
+    var pageText=function(web,ver,notes,cut){ var t='<!DOCTYPE html>\n<!--LG-PLANNER-PAGE-->\n<meta name="lg-web" content="'+web+'">\n<meta name="lg-version" content="'+ver+'">\n<meta name="lg-notes" content="'+notes+'">\n<body></body>\n</html>\n'; return cut?t.slice(0,-12):t; };
+    window.fetch=function(u,o){ calls.push('fetch:'+u+':'+(o&&o.cache)); return site===null?Promise.reject(new Error('offline')):Promise.resolve({ok:site!==404,text:function(){ return Promise.resolve(site); }}); };
+    var fin=function(){ window.fetch=realFetch; delete window.Android; clearTimeout(saveT); try{ localStorage.removeItem('lg.v1'); }catch(e){} };   // the test must not leave its broken record behind
     window.Android=fakeShell(calls);
-    UI.tab='today'; UI.n=9; render(); bootUpdate(); if(calls.join()!=='ready,check:false') throw 'upd boot '+calls;
-    window.onUpdate({status:'latest',manual:false}); if(document.querySelector('.upd')) throw 'upd latest';
+    S.seen=WEB; UI.tab='today'; UI.n=9; render(); bootUpdate(); if(calls.join()!=='ready'||SHELL.shell!==4) throw 'upd boot '+calls;
+    if(document.querySelector('.upd')) throw 'no card at start';
     var inp=document.querySelector('#v input.in'); inp.focus();
-    window.onUpdate({status:'page',web:4,version:'1.3',notes:'테스트 노트',apk:{code:3,url:'',required:false}});
-    if(!document.querySelector('.upd')||vt().indexOf('1.3')<0||vt().indexOf('테스트 노트')<0) throw 'upd card';
-    if(document.activeElement!==inp) throw 'upd keeps typing';
-    render(); if(!document.querySelector('.upd')) throw 'upd survives redraw';
-    ACT.updlater(); if(document.querySelector('.upd')) throw 'upd later';
-    window.onUpdate({status:'page',web:4,version:'1.3',notes:''}); ACT.updapply(document.querySelector('[data-a=updapply]')); if(last()!=='apply') throw 'upd apply';
-    ACT.updapply(document.querySelector('[data-a=updapply]')); if(calls.filter(function(c){return c==='apply';}).length!==1) throw 'upd apply twice';
-    window.onUpdate({status:'failed'}); if(document.querySelector('[data-a=updapply]')) throw 'upd failed';
-    window.onUpdate({status:'apk',version:'1.4',notes:'',apk:{code:4,url:'https://example.com/a.apk',required:true}});
-    if(vt().indexOf('새로 깔아야')<0) throw 'upd apk card'; ACT.updapk(); if(last()!=='open:https://example.com/a.apk') throw 'upd apk';
-    UI.tab='set'; render(); if(vt().indexOf('앱 파일 3')<0) throw 'upd settings'; ACT.updcheck(); if(last()!=='check:true'||$('updmsg').textContent.indexOf('확인하는')<0) throw 'upd manual';
-    window.onUpdate({status:'offline',manual:true}); if($('updmsg').textContent.indexOf('인터넷')<0) throw 'upd offline';
-    window.onUpdate({status:'notfound',manual:true}); if($('updmsg').textContent.indexOf('토큰')<0) throw 'upd notfound hint';
-    $('updtok').value='  abc123  '; ACT.updtoken(); if(calls.slice(-2).join()!=='token:abc123,check:true'||$('updtok').value!==''||$('updtok').placeholder.indexOf('저장됨')<0) throw 'upd token '+calls.slice(-2);
-    window.onUpdate({status:'auth',manual:true}); if($('updmsg').textContent.indexOf('기한')<0) throw 'upd auth';
-    ACT.updtoken(); if(calls.slice(-2).join()!=='token:,check:true') throw 'upd token cleared';
-    window.Android.updateState=function(){return '{"shell":3,"web":4,"source":"downloaded","just":"updated"}';}; UI.tab='today'; render(); bootUpdate();
-    if(!document.querySelector('.upd.ok')||vt().indexOf('업데이트했습니다')<0) throw 'upd done note';
-    ACT.updnote(); if(document.querySelector('.upd.ok')) throw 'upd note closes';
-    S.days[9]=null; S.days[9]=7; UI.n=9; render(); if(!document.querySelector('#v .card.err')) throw 'err card'; calls.length=0; bootUpdate(); if(calls.indexOf('ready')>=0) throw 'broken page must not report ready';
-    delete window.Android; clearTimeout(saveT); try{ localStorage.removeItem('lg.v1'); }catch(e){}   // the test must not leave its broken record behind
-    out.push('update ok');
-    document.title='SELFTEST OK '+out.join(' | ');
+    site=pageText(WEB,'same','');
+    checkNew(false).then(function(){
+      if(document.querySelector('.upd')||last()!=='fetch:'+SITE+':no-cache') throw 'upd latest '+last();
+      site=pageText(WEB+1,'9.9','테스트 &amp; 노트'); return checkNew(false);
+    }).then(function(){
+      if(!document.querySelector('.upd')||vt().indexOf('9.9')<0||vt().indexOf('테스트 & 노트')<0) throw 'upd card';
+      if(document.activeElement!==inp) throw 'upd keeps typing';
+      render(); if(!document.querySelector('.upd')) throw 'upd survives redraw';
+      ACT.updlater(); if(document.querySelector('.upd')) throw 'upd later';
+      return checkNew(false);
+    }).then(function(){
+      if(!document.querySelector('[data-a=updapply]')) throw 'upd card again';
+      ACT.updapply(document.querySelector('[data-a=updapply]')); ACT.updapply(document.querySelector('[data-a=updapply]'));
+      if(calls.filter(function(c){ return c==='refresh'; }).length!==1) throw 'upd apply once';
+      UI.tab='set'; render(); if(vt().indexOf('앱 파일 4')<0) throw 'upd settings';
+      site=pageText(WEB+1,'9.9','',true); UPD=null; showUpd(); return checkNew(true);
+    }).then(function(){
+      if($('updmsg').textContent.indexOf('온전하지')<0||document.querySelector('[data-a=updapply]')) throw 'upd cut file';
+      site=pageText(WEB-1,'0.1',''); return checkNew(true);
+    }).then(function(){
+      if($('updmsg').textContent.indexOf('최신')<0) throw 'upd older ignored';
+      site=404; return checkNew(true);
+    }).then(function(){
+      if($('updmsg').textContent.indexOf('확인하지 못했습니다')<0) throw 'upd 404';
+      site=null; setMsg(''); return checkNew(true);
+    }).then(function(){
+      if($('updmsg').textContent.indexOf('확인하지 못했습니다')<0) throw 'upd offline';
+      S.seen=WEB-1; UI.tab='today'; UI.n=9; render(); calls.length=0; bootUpdate();          // a newer page than the one seen last says so once
+      if(!document.querySelector('.upd.ok')||vt().indexOf('업데이트했습니다')<0||S.seen!==WEB) throw 'upd done note';
+      ACT.updnote(); if(document.querySelector('.upd.ok')) throw 'upd note closes';
+      S.days[9]=7; UI.n=9; render(); if(!document.querySelector('#v .card.err')) throw 'err card';
+      calls.length=0; bootUpdate(); if(calls.indexOf('ready')>=0) throw 'broken page must not report ready';
+      fin(); out.push('update ok'); document.title='SELFTEST OK '+out.join(' | ');
+    }).catch(function(e){ fin(); document.title='SELFTEST FAIL '+(e&&e.stack||e); });
   }catch(e){ document.title='SELFTEST FAIL '+(e&&e.stack||e); }
 }
 if(location.hash==='#selftest') selftest();
@@ -620,8 +626,7 @@ else {
   if(location.hash.indexOf('#gate')===0){ S=fresh(); if(location.hash==='#gatemiss'){ eboard().goals[0]={t:'3월 말까지 신규 고객 30명',why:'매출의 바닥을 올리려고',act:'문의 고객에게 전화',n:'5'}; } }   // preview states for screenshots
   pushAlarms(); render(); askOnce();
   if(location.hash==='#gatemiss') ACT.start();
-  if(location.hash.indexOf('#demo')===0&&a[4]==='upd') window.onUpdate({status:'page',web:WEB+1,version:'1.3',notes:'월간 일정 화면이 생겼습니다.',apk:{code:3,url:'',required:false}});
-  if(location.hash.indexOf('#demo')===0&&a[4]==='apk') window.onUpdate({status:'apk',web:WEB+1,version:'1.3',notes:'알림이 더 정확해졌습니다.',apk:{code:4,url:'https://example.com/a.apk',required:true}});
+  if(location.hash.indexOf('#demo')===0&&a[4]==='upd'){ UPD={web:WEB+1,version:'1.4',notes:'월간 일정 화면이 생겼습니다.'}; showUpd(); }
   bootUpdate();
 }
 </script>

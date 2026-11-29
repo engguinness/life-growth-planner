@@ -18,19 +18,15 @@ KS=${LG_KEYSTORE:-lifegrowth.jks}
 ALIAS=${LG_KEY_ALIAS:-lg}
 PW=${LG_KEYSTORE_PASS:-$(cat keystore.txt)}
 
-# web/index.html is the whole screen; the copy inside the app file is the one shown until a newer one is downloaded
+# web/index.html is the whole screen; the copy inside the app file is what opens when the published page cannot be reached
 cp web/index.html app/assets/index.html
 python3 - <<'PY'
 import re, sys
 page = open('web/index.html', encoding='utf-8').read()
-man = open('app/AndroidManifest.xml', encoding='utf-8').read()
-tag = lambda n: re.search(r'<meta name="lg-%s" content="([^"]*)"' % n, page).group(1)
-code = re.search(r'android:versionCode="(\d+)"', man).group(1); name = re.search(r'android:versionName="([^"]+)"', man).group(1)
 problems = []
-if tag('apk-code') != code: problems.append('lg-apk-code %s != versionCode %s' % (tag('apk-code'), code))
-if not tag('apk-url').endswith('LIFE-GROWTH-Planner-v%s.apk' % name): problems.append('lg-apk-url does not point at v%s' % name)
-if int(tag('min-shell')) > int(code): problems.append('lg-min-shell is above this versionCode')
-if page.find('<!--LG-PLANNER-PAGE-->') > 600 or not page.rstrip().endswith('</html>'): problems.append('page marker or closing tag missing')
+if not re.search(r'<meta name="lg-web" content="\d+"', page): problems.append('lg-web tag missing')
+if not re.search(r'<meta name="lg-version" content="[^"]+"', page): problems.append('lg-version tag missing')
+if page.find('<!--LG-PLANNER-PAGE-->') > 600 or page.find('<!--LG-PLANNER-PAGE-->') < 0 or not page.rstrip().endswith('</html>'): problems.append('page marker or closing tag missing')
 if problems: sys.exit('build.sh: ' + '; '.join(problems))
 PY
 VER=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
