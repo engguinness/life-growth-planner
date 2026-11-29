@@ -1,18 +1,7 @@
 <!DOCTYPE html>
-<!--LG-PLANNER-PAGE-->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="lg-web" content="5">
-<meta name="lg-version" content="1.3">
-<meta name="lg-notes" content="앱을 열 때 새 버전이 있으면 맨 위에 알려 줍니다.">
-<!--
-  This one file is the whole app screen. It is published as a web page (GitHub Pages serves the main branch),
-  and the Android app simply opens that page. The app shows the copy it kept from its last visit, so it opens at once
-  and works without a connection; the page then asks the site whether a newer copy exists and, if so, puts a card at the top.
-  After changing anything here:  raise lg-web by 1, set lg-version and lg-notes (shown on the update card), then push to main.
-  The first comment line (LG-PLANNER-PAGE) and the closing html tag are how a complete file is recognised: keep both.
--->
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>LIFE &amp; GROWTH</title>
 <style>
@@ -155,12 +144,6 @@ body.gate #v{padding-bottom:24px}
 .lk{margin-left:auto;font-size:12px;color:var(--g2);font-weight:700;padding:4px 0 4px 8px;flex:none}
 .gtx{flex:1;min-width:0;font-weight:700;font-size:14.5px;line-height:1.35}
 .gcnt{flex:none;font-size:11.5px;color:var(--gdd);background:var(--cream);border-radius:10px;padding:3px 8px;font-weight:700;white-space:nowrap}
-.upd{border-color:var(--gd);background:#fffdf6}
-.upd.ok{border-color:var(--g2);background:var(--mint)}
-.upd.ok>h2{margin:0;color:var(--ink)}
-.upd .unote{margin:2px 2px 10px;font-size:13.5px;line-height:1.55}
-.ubtn{display:flex;gap:8px}
-.ubtn .btn{flex:1}
 </style>
 </head>
 <body>
@@ -168,7 +151,7 @@ body.gate #v{padding-bottom:24px}
 <nav id="nav"></nav>
 <script>
 "use strict";
-var DATA = {"Q":["오늘 누구에게 도움이 될까?","어제의 나보다 나아질 한 가지는?","오늘 내 손으로 바꿀 수 있는 것은?","내 몫이 아닌 걱정은 무엇인가?","지금의 어려움이 키워 주는 것은?","오늘을 어떤 하루로 끝내고 싶은가?","못 한 게 아니라 안 한 일은?","매일 반복돼도 좋을 하루인가?","급하진 않지만 꼭 할 한 가지는?","인정받지 못해도 하고 싶은 일은?","내가 스스로 세운 기준은?","둘 다 이기는 방법은 무엇일까?","오늘 동료로 대할 사람은?","피하지 않고 받아들일 일은?","오늘 끝까지 들어 줄 사람은?","완벽하지 않아도 시작할 일은?","오늘 나를 버티게 하는 이유는?","함께하면 더 좋아질 일은?","오늘 용기를 건넬 사람은?","편해서 미루고 있는 도전은?","몸·마음·배움·관계 중 돌볼 것은?"],"WM":[["기록","하루 끝에 시간 띠를 하루도 빠짐없이 칠하기"],["핵심 블록","핵심 줄의 시각을 정하고, 그 시간에는 그것만 하기"],["하루 설계","자기 전에 내일 첫 블록을 적고, 할 일 사이에 여유를 남기기"],["덜어내기","시간 도둑 하나를 없애고, 유지 업무는 묶어서 한 번에 하기"],["고정","가장 잘 맞았던 블록 하나를 매일 같은 시간에 고정하기"]]};
+var DATA = __DATA__;
 var KINDS = [['f','수익','지금 돈이 되는 일'],['h','성장','미래의 재산이 되는 일'],['d','유지','굴러가게 하는 일'],['x','낭비','남지 않는 시간']];
 var THIEF = ['폰·SNS','메신저','연락·방문','미루기','완벽주의','기타'];
 var CUES = ['잘한 일','넘어선 나','배운 것','고마운 것','내려놓을 것'];
@@ -393,61 +376,14 @@ function vSet(){
       '<button class="btn wide" data-a="testnotif">테스트 알림 보내기</button><p class="note">알림이 오지 않으면 휴대전화 설정의 배터리 항목에서 이 앱을 ‘제한 없음’으로 바꿔 주세요.</p>')+
     card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
     card('BACKUP','백업','<button class="btn wide" data-a="export">파일로 내보내기</button><button class="btn wide" data-a="import">파일에서 불러오기</button><p class="note">기록은 이 휴대전화 안에만 저장됩니다. 앱을 지우거나 기기를 바꾸기 전에 내보내 두세요.</p>')+
-    card('UPDATE','새 버전',row('지금 버전','<span class="st">'+esc(VER)+'</span><span class="hint" style="margin:0 0 0 8px">화면 '+WEB+(SHELL.shell?' · 앱 파일 '+SHELL.shell:'')+(SHELL.source==='local'?' · 앱 안에 든 화면':'')+'</span>')+
-      '<button class="btn wide" data-a="updcheck">업데이트 확인</button><p class="note" id="updmsg">'+esc(UPDMSG||'앱을 열 때마다 새 버전이 있는지 확인합니다.')+'</p>')+
     card('RESET','전부 지우기','<button class="btn wide" style="border-color:#b3261e;color:#b3261e" data-a="reset">모든 기록 지우기</button>')+
-    '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 '+esc(VER)+'</p>';
+    '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 __VER__</p>';
 }
-// ---- updates ----
-// The screen is this one file, published as a web page. The app opens the copy it kept from its last visit; this code then
-// asks the site whether a newer one exists and, if so, shows a card. "지금 업데이트" makes the app load the site again.
-// Nothing is installed, and the app itself downloads no files: it is a page being reloaded.
-var SITE='https://engguinness.github.io/life-growth-planner/web/';
-function meta(n){ var m=document.querySelector('meta[name="lg-'+n+'"]'); return m?m.getAttribute('content'):''; }
-var VER=meta('version')||'?', WEB=+meta('web')||0;
-var UPD=null, UPDHIDE=false, UPDBUSY=false, UPDMSG='', NOTE='', SHELL={}, CHECKED=0;
-function canCheck(){ return !!(window.Android&&Android.refresh) || location.protocol==='https:'; }
-function tagOf(text,n){ var m=new RegExp('<meta name="lg-'+n+'" content="([^"]*)"').exec(text); return m?m[1].replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&'):''; }
-function updCard(){
-  var h=NOTE?'<section class="card upd ok" data-a="updnote"><h2><b>UPDATE</b>'+esc(NOTE)+'</h2></section>':'';
-  if(!UPD||UPDHIDE) return h;
-  return h+'<section class="card upd"><h2><b>UPDATE</b>새 버전이 있습니다 · '+esc(UPD.version||'')+'</h2>'+(UPD.notes?'<p class="unote">'+esc(UPD.notes)+'</p>':'')+
-    '<div class="ubtn"><button class="btn fill" data-a="updapply">'+(UPDBUSY?'바꾸는 중…':'지금 업데이트')+'</button><button class="btn" data-a="updlater">나중에</button></div>'+
-    '<p class="note">누르면 바로 바뀝니다. 다시 설치하지 않고, 적어 둔 기록은 그대로입니다.</p></section>';
-}
-// Redraws only the box at the top, so a card can appear while a line is being typed without closing the keyboard.
-function showUpd(){ var b=document.getElementById('updbox'); if(b) b.innerHTML=updCard(); }
-function setMsg(t){ UPDMSG=t; var m=document.getElementById('updmsg'); if(m) m.textContent=t; }
-function hhmm(){ var d=new Date(); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
-// Asks the site for the current file. A complete planner page with a higher lg-web number is a new version.
-function checkNew(manual){
-  if(!canCheck()){ if(manual) alert('앱에서만 동작합니다.'); return Promise.resolve(); }
-  if(manual) setMsg('확인하는 중…');
-  CHECKED=Date.now();
-  return fetch(SITE,{cache:'no-cache'}).then(function(r){ if(!r.ok) throw 0; return r.text(); }).then(function(t){
-    var web=+tagOf(t,'web')||0;
-    if(t.indexOf('<!--LG-PLANNER-PAGE-->')<0||t.replace(/\s+$/,'').slice(-7)!=='</html>'||!web){ setMsg('받은 파일이 온전하지 않습니다. 잠시 뒤 다시 확인해 주세요.'); return; }
-    if(web>WEB){ UPD={web:web,version:tagOf(t,'version'),notes:tagOf(t,'notes')}; UPDHIDE=false; UPDBUSY=false; showUpd(); setMsg('새 버전이 있습니다. 화면 맨 위 카드에서 바꿀 수 있습니다.'); }
-    else { UPD=null; showUpd(); setMsg('최신 버전입니다 · '+hhmm()+' 확인'); }
-  }).catch(function(){ setMsg('인터넷에 연결되지 않았거나 업데이트 주소가 아직 열리지 않아 확인하지 못했습니다.'); });
-}
-// Called once when the first screen is up. pageReady() tells the app that this copy of the page works; a copy that
-// cannot draw its first screen never says so, and the app then falls back to a safer copy.
-function bootUpdate(){
-  try{ if(window.Android&&Android.pageReady&&!document.querySelector('#v .card.err')) Android.pageReady(); }catch(e){}
-  try{ SHELL=window.Android&&Android.shellInfo?JSON.parse(Android.shellInfo()||'{}'):{}; }catch(e){ SHELL={}; }
-  if(S.seen&&WEB>S.seen){ NOTE='업데이트했습니다 · 버전 '+VER; showUpd(); setTimeout(function(){ NOTE=''; showUpd(); },8000); }   // a newer page than the one this phone saw last
-  if(S.seen!==WEB){ S.seen=WEB; save(); }
-  if(UI.tab==='set'&&!needGoals()) render(true);
-  if(canCheck()) setTimeout(function(){ checkNew(false); },2500);
-}
-// The app often stays open for days: look again when it comes back to the front, at most every half hour.
-document.addEventListener('visibilitychange',function(){ if(!document.hidden&&canCheck()&&CHECKED&&Date.now()-CHECKED>30*60*1000) checkNew(false); });
 function render(keep){
   var y=window.scrollY, html='', gate=needGoals(), nav=document.getElementById('nav');
   try{ html = gate?vGate():UI.tab==='today'?vToday():UI.tab==='week'?vWeek():UI.tab==='board'?vBoard():UI.tab==='map'?vMap():vSet(); }
-  catch(e){ html='<section class="card err"><h2><b>ERROR</b></h2><p class="note">'+esc(e&&e.stack||e)+'</p></section>'; }
-  document.getElementById('v').innerHTML='<div id="updbox">'+updCard()+'</div>'+html;
+  catch(e){ html='<section class="card"><h2><b>ERROR</b></h2><p class="note">'+esc(e&&e.stack||e)+'</p></section>'; }
+  document.getElementById('v').innerHTML=html;
   nav.style.display=gate?'none':'';                       // no tabs until the goals are in: there is nowhere else to go
   nav.innerHTML=gate?'':TABS.map(function(t){return '<button data-a="tab" data-v="'+t[0]+'" class="'+(UI.tab===t[0]?'on':'')+'"><i></i>'+t[1]+'</button>';}).join('');
   document.body.className=gate?'gate':'';
@@ -488,12 +424,7 @@ var ACT={
   export:function(){ var name='life-growth-backup-'+iso(new Date()).replace(/-/g,'')+'.json', text=JSON.stringify(S); window.flush();
     if(window.Android) Android.exportFile(name,text); else { var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'application/json'})); a.download=name; a.click(); } },
   import:function(){ if(window.Android) Android.importFile(); else { var f=document.createElement('input'); f.type='file'; f.onchange=function(){ var r=new FileReader(); r.onload=function(){ window.onImport(r.result); }; r.readAsText(f.files[0]); }; f.click(); } },
-  reset:function(){ if(confirm('모든 기록을 지웁니다. 되돌릴 수 없습니다.')){ S=fresh(); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); } },
-  updcheck:function(){ checkNew(true); },
-  updapply:function(el){ if(UPDBUSY) return; UPDBUSY=true; if(el) el.textContent='바꾸는 중…'; window.flush();     // records are written out before the page is replaced
-    if(window.Android&&Android.refresh) Android.refresh(); else location.reload(); },
-  updlater:function(){ UPDHIDE=true; showUpd(); },                                                              // until the app is opened again
-  updnote:function(){ NOTE=''; showUpd(); }
+  reset:function(){ if(confirm('모든 기록을 지웁니다. 되돌릴 수 없습니다.')){ S=fresh(); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); } }
 };
 window.onImport=function(text){ try{ var s=JSON.parse(text); if(!s||typeof s!=='object'||!s.days) throw 0; if(!confirm('불러온 파일로 지금 기록을 바꿉니다.')) return; var o=fresh(); for(var k in s) o[k]=s[k]; S=norm(o); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); askOnce(); }catch(e){ alert('이 앱의 백업 파일이 아닙니다.'); } };
 window.onExported=function(ok){ alert(ok?'저장했습니다.':'저장하지 못했습니다.'); };
@@ -527,11 +458,6 @@ function demo(){
   var W=eweek(2); W.map[2].t='제안서 초안 끝내기'; W.acts[0]={t:'문의 고객 통화',n:'5',when:'오후 2시'};
   for(var n=8;n<=10;n++){ var D=eday(n); D.todos[0]={t:'제안서 초안 끝내기',star:1,st:1,time:'09:30',est:'60',act:'85'}; D.todos[1]={t:'문의 고객 5명 통화',star:1,st:1,time:'14:00',est:'40',act:'45'}; D.todos[2]={t:'세금계산서 발행',star:0,st:1,time:'',est:'',act:''};
     D.strip=(' dd'+'hh'+'dd'+'fffff'+'dd'+'xx'+'ffffff'+'ddddd'+'xx'+'d'+'hh'+'ddd'+'      ').slice(0,36); D.focus=5; D.ctl=4; D.diary[0]='미루던 제안서를 아침에 끝냈다'; D.q='오후 미팅에서 만날 고객'; D.goals[0].c=1; if(n!==9) D.goals[2].c=1; }
-}
-// A stand-in for the Android shell, for the self-test and for previews in a desktop browser.
-function fakeShell(calls){
-  return {load:function(){return '';},save:function(){},setAlarms:function(){},notifState:function(){return 'granted';},exactOk:function(){return true;},askNotif:function(){},testNotif:function(){},
-    pageReady:function(){calls.push('ready');},refresh:function(){calls.push('refresh');},shellInfo:function(){return '{"shell":4,"source":"site"}';}};
 }
 function selftest(){
   try{
@@ -574,60 +500,15 @@ function selftest(){
     UI.n=14; render(); if(document.getElementById('v').textContent.indexOf('REVIEW DAY')<0) throw 'seventh';
     UI.n=9; render(); ACT.cyc(document.querySelector('[data-a=cyc]')); if(S.days[9].todos[0].st!==2) throw 'cycle';
     setp('days.9.q','x'); if(S.days[9].q!=='x') throw 'setp';
-    // 4. updates, with stand-ins for the Android shell and for the site
-    if(!/^\d/.test(VER)) throw 'version tag'; if(!(WEB>0)) throw 'web tag';
-    var calls=[], last=function(){ return calls[calls.length-1]; }, realFetch=window.fetch, site=null;
-    var pageText=function(web,ver,notes,cut){ var t='<!DOCTYPE html>\n<!--LG-PLANNER-PAGE-->\n<meta name="lg-web" content="'+web+'">\n<meta name="lg-version" content="'+ver+'">\n<meta name="lg-notes" content="'+notes+'">\n<body></body>\n</html>\n'; return cut?t.slice(0,-12):t; };
-    window.fetch=function(u,o){ calls.push('fetch:'+u+':'+(o&&o.cache)); return site===null?Promise.reject(new Error('offline')):Promise.resolve({ok:site!==404,text:function(){ return Promise.resolve(site); }}); };
-    var fin=function(){ window.fetch=realFetch; delete window.Android; clearTimeout(saveT); try{ localStorage.removeItem('lg.v1'); }catch(e){} };   // the test must not leave its broken record behind
-    window.Android=fakeShell(calls);
-    S.seen=WEB; UI.tab='today'; UI.n=9; render(); bootUpdate(); if(calls.join()!=='ready'||SHELL.shell!==4) throw 'upd boot '+calls;
-    if(document.querySelector('.upd')) throw 'no card at start';
-    var inp=document.querySelector('#v input.in'); inp.focus();
-    site=pageText(WEB,'same','');
-    checkNew(false).then(function(){
-      if(document.querySelector('.upd')||last()!=='fetch:'+SITE+':no-cache') throw 'upd latest '+last();
-      site=pageText(WEB+1,'9.9','테스트 &amp; 노트'); return checkNew(false);
-    }).then(function(){
-      if(!document.querySelector('.upd')||vt().indexOf('9.9')<0||vt().indexOf('테스트 & 노트')<0) throw 'upd card';
-      if(document.activeElement!==inp) throw 'upd keeps typing';
-      render(); if(!document.querySelector('.upd')) throw 'upd survives redraw';
-      ACT.updlater(); if(document.querySelector('.upd')) throw 'upd later';
-      return checkNew(false);
-    }).then(function(){
-      if(!document.querySelector('[data-a=updapply]')) throw 'upd card again';
-      ACT.updapply(document.querySelector('[data-a=updapply]')); ACT.updapply(document.querySelector('[data-a=updapply]'));
-      if(calls.filter(function(c){ return c==='refresh'; }).length!==1) throw 'upd apply once';
-      UI.tab='set'; render(); if(vt().indexOf('앱 파일 4')<0) throw 'upd settings';
-      site=pageText(WEB+1,'9.9','',true); UPD=null; showUpd(); return checkNew(true);
-    }).then(function(){
-      if($('updmsg').textContent.indexOf('온전하지')<0||document.querySelector('[data-a=updapply]')) throw 'upd cut file';
-      site=pageText(WEB-1,'0.1',''); return checkNew(true);
-    }).then(function(){
-      if($('updmsg').textContent.indexOf('최신')<0) throw 'upd older ignored';
-      site=404; return checkNew(true);
-    }).then(function(){
-      if($('updmsg').textContent.indexOf('확인하지 못했습니다')<0) throw 'upd 404';
-      site=null; setMsg(''); return checkNew(true);
-    }).then(function(){
-      if($('updmsg').textContent.indexOf('확인하지 못했습니다')<0) throw 'upd offline';
-      S.seen=WEB-1; UI.tab='today'; UI.n=9; render(); calls.length=0; bootUpdate();          // a newer page than the one seen last says so once
-      if(!document.querySelector('.upd.ok')||vt().indexOf('업데이트했습니다')<0||S.seen!==WEB) throw 'upd done note';
-      ACT.updnote(); if(document.querySelector('.upd.ok')) throw 'upd note closes';
-      S.days[9]=7; UI.n=9; render(); if(!document.querySelector('#v .card.err')) throw 'err card';
-      calls.length=0; bootUpdate(); if(calls.indexOf('ready')>=0) throw 'broken page must not report ready';
-      fin(); out.push('update ok'); document.title='SELFTEST OK '+out.join(' | ');
-    }).catch(function(e){ fin(); document.title='SELFTEST FAIL '+(e&&e.stack||e); });
+    document.title='SELFTEST OK '+out.join(' | ');
   }catch(e){ document.title='SELFTEST FAIL '+(e&&e.stack||e); }
 }
 if(location.hash==='#selftest') selftest();
 else {
-  if(location.hash.indexOf('#demo')===0){ demo(); var a=location.hash.split(':'); if(a[4]) window.Android=fakeShell([]); UI.tab=a[1]||'today'; if(a[2]) UI.sub=a[2]; if(a[3]){ UI.n=+a[3]; UI.wk=+a[3]; } }
+  if(location.hash.indexOf('#demo')===0){ demo(); var a=location.hash.split(':'); UI.tab=a[1]||'today'; if(a[2]) UI.sub=a[2]; if(a[3]){ UI.n=+a[3]; UI.wk=+a[3]; } }
   if(location.hash.indexOf('#gate')===0){ S=fresh(); if(location.hash==='#gatemiss'){ eboard().goals[0]={t:'3월 말까지 신규 고객 30명',why:'매출의 바닥을 올리려고',act:'문의 고객에게 전화',n:'5'}; } }   // preview states for screenshots
   pushAlarms(); render(); askOnce();
   if(location.hash==='#gatemiss') ACT.start();
-  if(location.hash.indexOf('#demo')===0&&a[4]==='upd'){ UPD={web:WEB+1,version:'1.4',notes:'월간 일정 화면이 생겼습니다.'}; showUpd(); }
-  bootUpdate();
 }
 </script>
 </body>
