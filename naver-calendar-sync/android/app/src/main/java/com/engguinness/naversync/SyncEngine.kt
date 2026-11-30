@@ -152,7 +152,9 @@ class SyncEngine(private val context: Context) {
 
         val wanted = linkedMapOf<String, Wanted>()
         for (cal in targets) {
-            val events = dav.events(cal.url, from, to).flatMap { ICal.parse(it) }
+            val raw = dav.events(cal.url, from, to) { log("  [${cal.name}] $it") }
+            val events = raw.flatMap { ICal.parse(it) }
+                .filter { it.rrule != null || (it.end?.millis ?: it.start.millis) >= from && it.start.millis <= to }
             val byUid = events.groupBy { it.uid }
             var count = 0
             for ((uid, group) in byUid) {
@@ -171,7 +173,7 @@ class SyncEngine(private val context: Context) {
                     count++
                 }
             }
-            log("[${cal.name}] 일정 ${count}건 읽음")
+            log("[${cal.name}] 일정 ${count}건 읽음 (원본 ${raw.size}개)")
         }
 
         val map = prefs.mapping(calId)

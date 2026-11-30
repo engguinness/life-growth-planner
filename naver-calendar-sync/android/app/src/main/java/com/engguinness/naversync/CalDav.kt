@@ -158,15 +158,62 @@ class CalDav(user: String, password: String) {
 
     private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
-    /** 기간에 걸친 일정(반복 일정 포함)의 iCalendar 원문 목록 */
-    fun events(calendarUrl: String, fromMillis: Long, toMillis: Long): List<String> {
+    private fun query(calendarUrl: String, filter: String): List<String> {
         val body = """<?xml version="1.0" encoding="utf-8"?>
             <c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
-              <d:prop><c:calendar-data/></d:prop>
-              <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
-                <c:time-range start="${stamp.format(Instant.ofEpochMilli(fromMillis))}" end="${stamp.format(Instant.ofEpochMilli(toMillis))}"/>
-              </c:comp-filter></c:comp-filter></c:filter>
+              <d:prop><d:getetag/><c:calendar-data/></d:prop>
+              <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">$filter</c:comp-filter></c:comp-filter></c:filter>
             </c:calendar-query>"""
-        return parse(send("REPORT", calendarUrl, "1", body)).map { it.data.toString() }.filter { it.isNotBlank() }
+        return parse(send("REPORT", calendarUrl, "1", body)).map { it.data.toString() }.filter { it.contains("BEGIN:VEVENT") }
+    }
+
+    /** 캘린더 안의 일정 파일 주소 목록 */
+    private fun eventHrefs(calendarUrl: String): List<String> {
+        val body = """<?xml version="1.0" encoding="utf-8"?>
+            <d:propfind xmlns:d="DAV:"><d:prop><d:getetag/><d:resourcetype/></d:prop></d:propfind>"""
+        val selfPath = calendarUrl.toHttpUrl().encodedPath.trimEnd('/')
+        return parse(send("PROPFIND", calendarUrl, "1", body))
+            .map { resolve(it.props["@href"].orEmpty(), calendarUrl) }
+            .filter { it.toHttpUrl().encodedPath.trimEnd('/') != selfPath }
+            .distinct()
+    }
+
+    private fun multiget(calendarUrl: String, hrefs: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        for (chunk in hrefs.chunked(50)) {
+            val list = chunk.joinToString("") { "<d:href>${it.toHttpUrl().encodedPath}</d:href>" }
+            val body = """<?xml version="1.0" encoding="utf-8"?>
+                <c:calendar-multiget xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+                  <d:prop><d:getetag/><c:calendar-data/></d:prop>$list
+                </c:calendar-multiget>"""
+            out += parse(send("REPORT", calendarUrl, "1", body)).map { it.data.toString() }.filter { it.contains("BEGIN:VEVENT") }
+        }
+        return out
+    }
+
+    private fun getRaw(url: String): String {
+        val req = Request.Builder().url(url).header("Authorization", auth)
+            .header("User-Agent", "NaverCalendarSync/1.0 (Android)").get().build()
+        client.newCall(req).execute().use { resp ->
+            return if (resp.isSuccessful) resp.body?.string().orEmpty() else ""
+        }
+    }
+
+    /** 기간에 걸친 일정(반복 일정 포함)의 iCalendar 원문 목록. 네이버가 지원하는 방식을 차례로 시도 */
+    fun events(calendarUrl: String, fromMillis: Long, toMillis: Long, debug: (String) -> Unit = {}): List<String> {
+        val range = """<c:time-range start="${stamp.format(Instant.ofEpochMilli(fromMillis))}" end="${stamp.format(Instant.ofEpochMilli(toMillis))}"/>"""
+        runCatching { query(calendarUrl, range) }.onSuccess { if (it.isNotEmpty()) return it }
+            .onFailure { debug("기간검색 실패: ${it.message}") }
+        runCatching { query(calendarUrl, "") }.onSuccess { if (it.isNotEmpty()) return it }
+            .onFailure { debug("전체검색 실패: ${it.message}") }
+
+        val hrefs = eventHrefs(calendarUrl)
+        debug("일정 파일 ${hrefs.size}개 발견")
+        if (hrefs.isEmpty()) return emptyList()
+        runCatching { multiget(calendarUrl, hrefs) }.onSuccess { if (it.isNotEmpty()) return it }
+            .onFailure { debug("묶음 가져오기 실패: ${it.message}") }
+
+        // 마지막 방법: 하나씩 내려받기
+        return hrefs.take(1500).mapNotNull { h -> runCatching { getRaw(h) }.getOrNull()?.takeIf { it.contains("BEGIN:VEVENT") } }
     }
 }
