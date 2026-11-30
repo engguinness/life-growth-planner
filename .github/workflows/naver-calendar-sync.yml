@@ -1,0 +1,40 @@
+name: 네이버 → 구글 캘린더 동기화
+
+on:
+  # GitHub 웹/앱의 Actions 탭에 "Run workflow" 버튼이 생깁니다
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "실행 모드"
+        type: choice
+        options: [sync, dry-run, list]
+        default: sync
+  # 자동 실행을 원하면 아래 두 줄의 # 을 지우세요 (30분마다)
+  # schedule:
+  #   - cron: "*/30 * * * *"
+
+concurrency:
+  group: naver-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: naver-calendar-sync/requirements.txt
+      - run: pip install -r naver-calendar-sync/requirements.txt
+      - name: 동기화 실행
+        run: python naver-calendar-sync/naver_to_google.py --mode "${{ inputs.mode || 'sync' }}"
+        env:
+          NAVER_ID: ${{ secrets.NAVER_ID }}
+          NAVER_APP_PASSWORD: ${{ secrets.NAVER_APP_PASSWORD }}
+          GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_CALENDAR_ID: ${{ secrets.GOOGLE_CALENDAR_ID }}
+          NAVER_CALENDARS: ${{ vars.NAVER_CALENDARS }}
+          SUMMARY_PREFIX: ${{ vars.SUMMARY_PREFIX }}
