@@ -1,0 +1,3 @@
+app/signing.keystore
+build/
+.gradle/
