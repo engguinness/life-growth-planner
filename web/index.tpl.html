@@ -144,6 +144,19 @@ body.gate #v{padding-bottom:24px}
 .lk{margin-left:auto;font-size:12px;color:var(--g2);font-weight:700;padding:4px 0 4px 8px;flex:none}
 .gtx{flex:1;min-width:0;font-weight:700;font-size:14.5px;line-height:1.35}
 .gcnt{flex:none;font-size:11.5px;color:var(--gdd);background:var(--cream);border-radius:10px;padding:3px 8px;font-weight:700;white-space:nowrap}
+.evr{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:5px 0;border-bottom:1px solid #edf1ee;text-align:left}
+.evr:last-of-type{border-bottom:0}
+.evr i{flex:none;width:8px;height:8px;border-radius:50%}
+.evr .et{flex:none;width:92px;font-size:12.5px;font-weight:700;color:var(--g2);font-variant-numeric:tabular-nums}
+.evr .en{flex:1;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+.evr .en small{display:block;font-size:11.5px;color:var(--mut)}
+.cells .c.bz{box-shadow:inset 0 4px 0 #1d3f8f}
+.cbl{display:flex;gap:8px;justify-content:flex-end;padding:2px 0 6px}
+.cbl.l{justify-content:flex-start;padding:6px 0 2px}
+.calw:empty{display:none}
+.cd{flex:none;width:10px;height:10px;border-radius:50%}
+.al b{min-width:0;overflow-wrap:anywhere}
+.card.upd{border-color:var(--gd);background:var(--cream)}
 </style>
 </head>
 <body>
@@ -162,14 +175,16 @@ var DMARK = ['','○','→','△','×'];
 var TABS = [['today','오늘'],['week','주'],['board','오늘판'],['map','지도'],['set','설정']];
 var AMETA = {1:['아침 3분 · 오늘의 계획','질문에 한 줄, 핵심 한 줄부터 적습니다.'],2:['밤 5분 · 오늘 닫기','시간 띠를 칠하고 내일 첫 블록을 정합니다.']};
 
-function fresh(){ return {v:1,start:'',months:3,days:{},weeks:{},board:null,alarms:[{id:1,h:7,m:30,on:true},{id:2,h:22,m:0,on:true}]}; }
+function fresh(){ return {v:1,start:'',months:3,days:{},weeks:{},board:null,alarms:[{id:1,h:7,m:30,on:true},{id:2,h:22,m:0,on:true}],cal:{on:0,no:0,hide:[]},upd:{auto:1,skip:0}}; }
 function load(){
   var raw=''; try{ raw = window.Android ? Android.load() : (localStorage.getItem('lg.v1')||''); }catch(e){}
   var s={}; try{ s = raw ? JSON.parse(raw) : {}; }catch(e){ s={}; }
   var o=fresh(); for(var k in s) o[k]=s[k]; return norm(o);
 }
-// Makes sure the today-board has its three goal slots, whatever an older save or a backup file holds.
+// Makes sure the calendar settings and the today-board's three goal slots are there, whatever an older save or a backup file holds.
 function norm(o){
+  var C=o.cal; if(!C||typeof C!=='object') C=o.cal={}; C.on=C.on?1:0; C.no=C.no?1:0; if(!Array.isArray(C.hide)) C.hide=[];   // calendar link: on, "not now", calendars switched off
+  var U=o.upd; if(!U||typeof U!=='object') U=o.upd={}; U.auto=U.auto===0?0:1; U.skip=+U.skip||0;                                   // new-version check: on unless switched off; the version the user said "later" to
   var B=o.board;
   if(!B||typeof B!=='object'){ o.board=null; return o; }
   if(!Array.isArray(B.goals)) B.goals=[];
@@ -255,6 +270,129 @@ function gateMiss(){
   if(first){ try{ first.scrollIntoView({block:'center'}); first.querySelector('textarea').focus(); }catch(e){} }
 }
 function grow(t){ t.style.height='auto'; t.style.height=Math.max(60,t.scrollHeight+3)+'px'; }
+// ---- calendar: events of the phone's calendars (a Google account's included), read live and never stored ----
+var CALC={};                                                           // fetched lists by range; emptied whenever the app comes back to the front
+function hasCal(){ return !!(window.Android&&Android.calEvents); }
+function calOn(){ return hasCal()&&S.cal.on===1; }
+function calOk(){ if(!calOn()) return false; try{ return Android.calState()==='granted'; }catch(e){ return false; } }
+function dayDate(n){ var d=parseD(S.start); d.setDate(d.getDate()+n-1); return d; }   // local midnight that opens day n
+function ymd(d){ return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate(); }
+function uymd(ms){ var d=new Date(ms); return d.getUTCFullYear()*10000+(d.getUTCMonth()+1)*100+d.getUTCDate(); }
+function hm(ms){ var d=new Date(ms); return ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2); }
+function calCol(c){ return c?'#'+('000000'+((c>>>0)&0xffffff).toString(16)).slice(-6):'#9fb0a8'; }
+// Everything the phone has for days n0 .. n0+days-1. One day more is asked on each side: an all-day event is stored
+// as UTC midnights, so away from Greenwich it reaches into a neighbouring local day and is sorted out in calDay.
+function calRaw(n0,days){
+  var key=n0+'|'+days; if(CALC[key]) return CALC[key];
+  var r=[]; try{ r=JSON.parse(Android.calEvents(String(dayDate(n0).getTime()-864e5),String(dayDate(n0+days).getTime()+864e5)))||[]; }catch(e){ r=[]; }
+  return CALC[key]=r;
+}
+// The part of a fetched list that falls on day n: all-day events first, then by starting time.
+function calDay(list,n){
+  var d=dayDate(n), d0=d.getTime(), d1=dayDate(n+1).getTime(), k=ymd(d), hide=S.cal.hide, out=[];
+  (list||[]).forEach(function(e){
+    if(e.x||hide.indexOf(e.cal)>=0) return;                            // cancelled or declined, or a calendar switched off in the settings
+    var all=false, lab='';
+    if(e.a){ var k0=uymd(e.b), k1=uymd(e.e); if(!(k1>k0 ? (k>=k0&&k<k1) : k===k0)) return; all=true; }   // an all-day event covers calendar dates, whatever the time zone
+    else {
+      if(!(e.e>e.b ? (e.b<d1&&e.e>d0) : (e.b>=d0&&e.b<d1))) return;
+      var pre=e.b<d0, post=e.e>d1;                                     // began before this day / runs past its end
+      if(pre&&post) all=true; else lab=(pre?'':hm(e.b))+(e.e>e.b?'–'+(post?'':(e.e===d1?'24:00':hm(e.e))):'');
+    }
+    out.push({id:e.id,t:e.t||'',b:e.b,e:e.e,a:e.a?1:0,loc:e.loc||'',col:e.col,all:all,lab:all?'종일':lab,key:all?-1:Math.max(e.b,d0)});
+  });
+  out.sort(function(x,y){ return x.key-y.key||(x.t<y.t?-1:x.t>y.t?1:0); });
+  return out;
+}
+function calOf(n){ return calOk()?calDay(calRaw(n,1),n):[]; }
+// Which of the 36 half-hour cells (06:00 to 24:00) of day n have a timed event in them.
+function calBusy(evs,n){
+  var d=dayDate(n), y=d.getFullYear(), m=d.getMonth(), dd=d.getDate(), r=[];
+  for(var i=0;i<36;i++){ var c0=new Date(y,m,dd,6,30*i).getTime(), c1=new Date(y,m,dd,6,30*i+30).getTime();
+    r.push(evs.some(function(e){ return !e.a&&(e.e>e.b ? (e.b<c1&&e.e>c0) : (e.b>=c0&&e.b<c1)); })); }
+  return r;
+}
+function calCard(n){
+  if(!hasCal()) return '';
+  var hd='<section class="card" id="calbox"><h2><b>CALENDAR</b>';
+  if(!S.cal.on){
+    if(S.cal.no) return '';
+    return hd+'구글 캘린더</h2><p class="note">휴대전화에 동기화된 구글 캘린더 일정을 이 자리에 보여 줍니다. 일정은 읽기만 하고, 휴대전화 밖으로 보내지 않습니다.</p><div class="cbl l"><button class="btn fill" data-a="calon">연결하기</button><button class="btn" data-a="calno">나중에</button></div></section>';
+  }
+  if(!calOk()) return hd+'구글 캘린더</h2><p class="note">캘린더 권한이 꺼져 있어 일정을 읽지 못합니다.</p><div class="cbl l"><button class="btn fill" data-a="calperm">권한 켜기</button><button class="btn" data-a="caloff">연결 끄기</button></div></section>';
+  var evs=calOf(n), h=evs.slice(0,8).map(function(e){
+    return '<button class="evr" data-a="calev" data-id="'+(+e.id)+'" data-b="'+(+e.b)+'" data-e="'+(+e.e)+'"><i style="background:'+calCol(e.col)+'"></i><span class="et">'+e.lab+'</span><span class="en">'+esc(e.t||'(제목 없음)')+(e.loc?'<small>'+esc(e.loc)+'</small>':'')+'</span></button>'; }).join('');
+  if(evs.length>8) h+='<p class="hint">외 '+(evs.length-8)+'개</p>';
+  if(!evs.length) h='<p class="hint" style="margin:6px 0 4px">잡힌 일정이 없습니다.</p>';
+  return hd+(n===todayN()?'오늘':'이날')+' 일정 · 구글 캘린더<button class="lk" data-a="calshow">캘린더 열기 ›</button></h2>'+h+'</section>';
+}
+// One line for the week map: the first three events of day n.
+function calLine(list,n){
+  var evs=calDay(list,n); if(!evs.length) return '';
+  return '<span class="hint">캘린더 · '+esc(evs.slice(0,3).map(function(e){ return (e.all?'종일':e.lab.charAt(0)==='–'?'~'+e.lab.slice(1):e.lab.split('–')[0])+' '+(e.t||'(제목 없음)'); }).join(' · '))+(evs.length>3?' 외 '+(evs.length-3)+'개':'')+'</span>';
+}
+// Refreshes what comes from the calendar without redrawing the page, so a field that is being typed in keeps its cursor.
+function calPaint(){
+  if(needGoals()) return;
+  if(UI.tab==='today'){
+    var box=document.getElementById('calbox'), n=UI.n; if(box) box.outerHTML=calCard(n);
+    var cs=document.querySelectorAll('.cells .c'), leg=document.getElementById('calleg');
+    if(cs.length===36){ var bz=calBusy(calOf(n),n); for(var i=0;i<36;i++) cs[i].classList.toggle('bz',!!bz[i]); if(leg) leg.style.display=bz.indexOf(true)<0?'none':''; }
+  } else if(UI.tab==='week'&&UI.sub==='design'&&calOk()){
+    var els=document.querySelectorAll('[data-calh]'), list=calRaw((UI.wk-1)*7+1,7);
+    for(var j=0;j<els.length;j++) els[j].innerHTML=calLine(list,+els[j].dataset.calh);
+  }
+}
+// The app came back to the front, or the permission question was answered: events and permission may have changed.
+function calSync(){
+  if(!hasCal()) return;
+  CALC={};
+  if(UI.calWait&&Android.calState()==='granted'){ UI.calWait=0; S.cal.on=1; S.cal.no=0; save(); render(true); return; }
+  if(UI.tab==='set'&&!needGoals()){ if(!/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||'')) render(true); return; }
+  calPaint();
+}
+function calSet(){
+  var T='구글 캘린더';
+  if(!hasCal()) return card('CALENDAR',T,'<p class="note">앱에서만 동작합니다.</p>');
+  if(!S.cal.on) return card('CALENDAR',T,'<p class="note">휴대전화에 동기화된 구글 캘린더 일정을 오늘 장과 주 설계에 보여 주고, ★ 할 일과 내일 첫 블록을 캘린더에 넣는 버튼을 켭니다. 일정은 읽기만 하고, 휴대전화 밖으로 보내지 않습니다.</p><button class="btn fill wide" data-a="calon">구글 캘린더 연결하기</button>');
+  if(!calOk()) return card('CALENDAR',T,row('캘린더 권한','<span class="st no">꺼짐</span><button class="btn sm" data-a="calperm">권한 켜기</button>')+'<button class="btn wide" data-a="caloff">연결 끄기</button>');
+  var list=[]; try{ list=JSON.parse(Android.calList())||[]; }catch(e){ list=[]; }
+  var rows=list.map(function(c){ var off=S.cal.hide.indexOf(c.id)>=0;
+    return '<div class="al"><i class="cd" style="background:'+calCol(c.col)+'"></i><b>'+esc(c.name||'(이름 없음)')+'<small>'+esc(c.acc||'')+(c.google?' · 구글':'')+(c.vis?'':' · 캘린더 앱에서 꺼 둠')+'</small></b><button class="tg '+(off?'':'on')+'" data-a="calhide" data-v="'+(+c.id)+'"></button></div>'; }).join('');
+  return card('CALENDAR',T,row('상태','<span class="st">연결됨</span>')+
+    (rows||'<p class="note">이 휴대전화에 캘린더가 없습니다. 휴대전화 설정의 계정에서 구글 계정을 추가하고 캘린더 동기화를 켜 주세요.</p>')+
+    '<p class="note">보고 싶은 캘린더만 켜 두세요. 구글 캘린더에 있는 일정이 안 보이면 휴대전화 설정의 계정에서 구글 계정의 캘린더 동기화가 켜져 있는지 확인해 주세요.</p><button class="btn wide" data-a="caloff">연결 끄기</button>');
+}
+// ---- new versions (builds installed from a file): the app asks the repository, the page offers what it found ----
+function hasUpd(){ return !!(window.Android&&Android.updState); }
+function updSt(){ try{ return JSON.parse(Android.updState())||{}; }catch(e){ return {}; } }
+function updNew(st){ return +st.latest>+st.code; }
+function updBar(){
+  if(!hasUpd()) return '';
+  var st=updSt(); if(!updNew(st)||S.upd.skip===+st.latest) return '';
+  return '<section class="card upd" id="updbar"><h2><b>UPDATE</b>새 버전 '+esc(st.name)+' · 지금 '+esc(st.cur)+'<button class="lk" data-a="updskip" data-v="'+(+st.latest)+'">나중에</button></h2>'+
+    (st.notes?'<p class="note">'+esc(st.notes)+'</p>':'')+'<button class="btn fill wide" data-a="updgo">업데이트 받기</button>'+
+    '<p class="note">브라우저가 열리면 파일을 내려받아 열어 주세요. 지금 앱 위에 설치되고 기록은 그대로 남습니다.</p></section>';
+}
+function updSet(){
+  if(!hasUpd()) return '';
+  var st=updSt(), nw=updNew(st), when=+st.at?new Date(+st.at):null;
+  var line=nw?'<span class="st">'+esc(st.name)+'</span><button class="btn sm" data-a="updgo">업데이트 받기</button>'
+    :(UI.updAsk===2&&st.err?'<span class="st no">확인하지 못했습니다</span><span class="hint">인터넷 연결을 확인해 주세요</span>'
+    :(when?'<span class="st">최신 버전입니다</span>':'<span class="hint">아직 확인하지 않았습니다</span>'));
+  return card('UPDATE','새 버전 확인',row('설치된 버전','<b>'+esc(st.cur||'__VER__')+'</b>')+row('새 버전',line)+
+    '<div class="al"><b>앱을 열 때 확인<small>새 버전이 있으면 화면 맨 위에 알려 줍니다.</small></b><button class="tg '+(S.upd.auto?'on':'')+'" data-a="updauto"></button></div>'+
+    '<button class="btn wide" data-a="updnow">'+(UI.updAsk===1?'확인하는 중…':'지금 확인')+'</button>'+
+    '<p class="note">'+(nw&&st.notes?esc(st.notes)+' · ':'')+'깃허브에 올려 둔 버전 정보 한 줄만 읽습니다. 기록이나 일정은 보내지 않습니다.'+(when?' 마지막 확인 '+(when.getMonth()+1)+'월 '+when.getDate()+'일 '+hm(+st.at)+'.':'')+'</p>');
+}
+// Shows the answer of a check without redrawing a page that is being typed in.
+function updPaint(){
+  var typing=/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||'');
+  if(UI.tab==='set'&&!needGoals()&&!typing){ render(true); return; }
+  var b=document.getElementById('updbar'), h=updBar();
+  if(b) b.outerHTML=h; else if(h) document.getElementById('v').insertAdjacentHTML('afterbegin',h);
+}
+function updAuto(){ if(hasUpd()&&S.upd.auto){ try{ Android.updCheck(false); }catch(e){} } }
 // ---- goals on the day page: the three goal sentences, today's step for each, and this week's count ----
 function goalCount(wk,g){ var c=0; for(var i=1;i<=6;i++){ var D=S.days[(wk-1)*7+i]; if(D&&D.goals&&D.goals[g]&&+D.goals[g].c) c++; } return c; }
 function goalsCard(n,wk,d){
@@ -273,11 +411,11 @@ function dayHead(n,wk,d){
     '<div class="hf"><div class="dt"><span>'+dateOf(n)+(n===t?' · 오늘':'')+'</span><span><button data-a="dn" data-v="-1">‹</button><button data-a="dn" data-v="1">›</button></span></div>'+
     '<div class="sm"><span>영양제</span>'+chk(P+'sup')+'<span>컨디션</span>'+dots(P+'face',5,'pips')+'</div></div></div>';
 }
-function stripHTML(D){
+function stripHTML(D,bz){
   var h='<div class="brush">'+KINDS.map(function(k){return '<button data-a="brush" data-v="'+k[0]+'" class="'+(UI.brush===k[0]?'on':'')+'"><i class="sw '+k[0]+'"></i>'+k[1]+'</button>';}).join('')+'<button data-a="brush" data-v=" " class="'+(UI.brush===' '?'on':'')+'">지우개</button></div>';
   for(var r=0;r<3;r++){
     h+='<div class="hrs">'; for(var i=0;i<6;i++) h+='<span>'+('0'+(6+r*6+i)).slice(-2)+'</span>'; h+='</div><div class="cells">';
-    for(var j=0;j<12;j++){ var idx=r*12+j, c=(D.strip||'')[idx]||' '; h+='<i data-i="'+idx+'" class="c '+cellCls(c)+(j%2===0&&j?' hb':'')+'"></i>'; }
+    for(var j=0;j<12;j++){ var idx=r*12+j, c=(D.strip||'')[idx]||' '; h+='<i data-i="'+idx+'" class="c '+cellCls(c)+(j%2===0&&j?' hb':'')+(bz&&bz[idx]?' bz':'')+'"></i>'; }
     h+='</div>';
   }
   return h;
@@ -288,27 +426,28 @@ function sumsHTML(D){ var s=sums(D); return '<div class="sums" id="sums">'+KINDS
 function vToday(){
   var n=UI.n=clampN(UI.n||todayN()||1), wk=Math.ceil(n/7), d=(n-1)%7+1;
   var head=dayHead(n,wk,d);
-  if(d===7) return head+vSeventh(wk);
+  if(d===7) return head+vSeventh(wk,calCard(n));
   var D=eday(n), W=eweek(wk), B=eboard(), P='days.'+n+'.';
   var core=W.map[d-1].t, prev=S.days[n-1];
   var plan='<p class="q">'+esc(DATA.Q[(n-1)%DATA.Q.length])+'</p>'+I(P+'q','한 줄로 답하기');
   var todos=D.todos.map(function(t,i){ var star=i===0||t.star;
     return '<div class="todo"><div class="tl"><button class="sb '+(star?'on':'')+'" data-a="star" data-i="'+i+'">★</button><button class="mk" data-a="cyc" data-i="'+i+'">'+MARK[t.st]+'</button>'+I(P+'todos.'+i+'.t', i===0?(core||'오늘의 핵심 한 줄'):'할 일', i===0?'core':'')+'</div>'+
-      (star?'<div class="tx">'+Tm(P+'todos.'+i+'.time')+Nn(P+'todos.'+i+'.est','예상 분')+Nn(P+'todos.'+i+'.act','실제 분')+(+B.mult>0&&+t.est>0?'<span class="hint">잡을 시간 '+Math.round(t.est*B.mult)+'분</span>':'')+'</div>':'')+'</div>'; }).join('');
+      (star?'<div class="tx">'+Tm(P+'todos.'+i+'.time')+Nn(P+'todos.'+i+'.est','예상 분')+Nn(P+'todos.'+i+'.act','실제 분')+(+B.mult>0&&+t.est>0?'<span class="hint">잡을 시간 '+Math.round(t.est*B.mult)+'분</span>':'')+(calOn()?'<button class="btn sm" data-a="caladd" data-k="todo" data-i="'+i+'">캘린더에 넣기</button>':'')+'</div>':'')+'</div>'; }).join('');
   var hint=(prev&&prev.first?'<p class="hint">어제 정한 첫 블록 · '+esc(prev.first)+(prev.ftime?' '+esc(prev.ftime):'')+'</p>':'')+(core&&!D.todos[0].t?'<p class="hint">엿새 지도의 핵심 · '+esc(core)+' <button class="btn sm" data-a="usecore">첫 줄에 넣기</button></p>':'');
   var ifs=B.ifs.filter(function(x){return x.a||x.b;}).map(function(x,i){return '<button data-a="useif" data-v="'+i+'">'+esc(x.a||'만약')+' → '+esc(x.b||'')+'</button>';}).join('');
   plan+='<h2 style="margin-top:10px"><b>할 일</b>전부 적고, 꼭 할 일에 ★ · 네모를 누르면 ✓ → ×</h2>'+hint+todos+(D.todos.length<14?'<button class="btn sm" style="margin:8px 0 4px" data-a="addtodo">+ 줄 추가</button>':'')+
     row('만약',I(P+'if1','가장 걸릴 것 같은 상황'))+row('그러면',I(P+'if2','그때 할 행동'))+(ifs?'<div class="chips">'+ifs+'</div>':'');
-  var doo=stripHTML(D)+sumsHTML(D)+row('집중 25분',dots(P+'focus',8,'pips'))+row('끊긴 일',I(P+'cut1','어디까지 했는지'))+row('다시 시작',I(P+'cut2','돌아와서 할 첫 동작'));
+  var bz=calBusy(calOf(n),n);
+  var doo=stripHTML(D,bz)+(calOk()?'<p class="hint" id="calleg"'+(bz.indexOf(true)<0?' style="display:none"':'')+'>파란 줄은 캘린더에 일정이 있는 시간입니다.</p>':'')+sumsHTML(D)+row('집중 25분',dots(P+'focus',8,'pips'))+row('끊긴 일',I(P+'cut1','어디까지 했는지'))+row('다시 시작',I(P+'cut2','돌아와서 할 첫 동작'));
   var rv=row('통제감',dots(P+'ctl',5))+'<div class="chips">'+THIEF.map(function(x,i){return '<button data-a="thief" data-v="'+i+'" class="'+(D.thief.indexOf(i)>=0?'on':'')+'">'+x+'</button>';}).join('')+'</div>'+
     CUES.map(function(c,i){return row(c,I(P+'diary.'+i,''),'cue');}).join('')+row('다시 살아도',dots(P+'again',5));
-  var rf=row('내일 바꿀 것',I(P+'change','딱 하나'))+row('내일 첫 블록',I(P+'first','가장 먼저 할 일')+Tm(P+'ftime'));
-  return head+goalsCard(n,wk,d)+card('PLAN','아침에',plan)+card('DO','하는 동안 · 붓을 고르고 칸을 문지르면 칠해집니다',doo)+card('REVIEW','밤에 · 시간 도둑을 고르고 다섯 줄',rv)+card('REFINE','내일을 위해',rf);
+  var rf=row('내일 바꿀 것',I(P+'change','딱 하나'))+row('내일 첫 블록',I(P+'first','가장 먼저 할 일')+Tm(P+'ftime'))+(calOn()?'<div class="cbl"><button class="btn sm" data-a="caladd" data-k="first">내일 첫 블록을 캘린더에 넣기</button></div>':'');
+  return head+goalsCard(n,wk,d)+calCard(n)+card('PLAN','아침에',plan)+card('DO','하는 동안 · 붓을 고르고 칸을 문지르면 칠해집니다',doo)+card('REVIEW','밤에 · 시간 도둑을 고르고 다섯 줄',rv)+card('REFINE','내일을 위해',rf);
 }
-function vSeventh(wk){
+function vSeventh(wk,cal){
   var W=eweek(wk), P='weeks.'+wk+'.';
   var td=W.today.map(function(t,i){return '<div class="todo"><div class="tl">'+chk(P+'today.'+i+'.c')+I(P+'today.'+i+'.t','오늘 할 일')+'</div></div>';}).join('');
-  return card('TODAY','7일째 · 오늘은 돌아보고 설계하는 날입니다',td)+goalsCard(wk*7,wk,7)+
+  return card('TODAY','7일째 · 오늘은 돌아보고 설계하는 날입니다',td)+goalsCard(wk*7,wk,7)+(cal||'')+
     '<button class="btn fill wide" data-a="toweek" data-v="review">지난 엿새 닫기 · 리뷰 쓰기</button>'+
     (wk<S.months*5?'<button class="btn wide" data-a="toweek" data-v="next">다음 엿새 열기 · W'+('0'+(wk+1)).slice(-2)+' 설계</button>':'');
 }
@@ -318,14 +457,16 @@ function vWeek(){
   var h='<div class="wkn"><button data-a="wk" data-v="-1">‹</button><b>WEEK '+('0'+k).slice(-2)+' <small style="font-weight:400;color:#6f7f79;font-size:12px">'+dateOf((k-1)*7+1)+' ~</small></b><button data-a="wk" data-v="1">›</button></div>'+
     '<div class="seg"><button data-a="sub" data-v="design" class="'+(UI.sub==='design'?'on':'')+'">설계 · 여는 면</button><button data-a="sub" data-v="review" class="'+(UI.sub==='review'?'on':'')+'">7일째 리뷰 · 닫는 면</button></div>';
   if(UI.sub==='design'){
+    var cl=calOk()?calRaw((k-1)*7+1,7):null;                             // the week's events, for the map below
     h+='<div class="ms">이번 주 미션<b>'+mis[0]+'</b>'+mis[1]+'</div>';
     h+=card('EMPTY','비우기 · 전부 적고, 네모를 눌러 ○ 이번 주 → 미룸 △ 맡김 × 버림',W.dump.map(function(x,i){return '<div class="todo"><div class="tl"><button class="mk" data-a="dump" data-i="'+i+'">'+DMARK[x.m]+'</button>'+I(P+'dump.'+i+'.t','할 일 · 걱정 · 아이디어')+'</div></div>';}).join(''));
     h+=card('CHOOSE','세 목표의 이번 주 행동 · 급하지 않지만 중요한 일 둘',[0,1,2].map(function(g){return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b><span class="gtx">'+esc(B.goals[g].t)+'</span></div><div class="t" style="padding-left:34px">'+I(P+'acts.'+g+'.t',B.goals[g].act||'이번 주 행동')+'</div><div class="tx" style="display:flex;gap:6px;padding-left:34px">'+Nn(P+'acts.'+g+'.n',B.goals[g].n||'횟수')+I(P+'acts.'+g+'.when','언제')+'</div></div>';}).join('')+
       W.imp.map(function(x,i){return '<div class="todo"><div class="tl">'+chk(P+'imp.'+i+'.c')+I(P+'imp.'+i+'.t','중요한 일')+I(P+'imp.'+i+'.when','언제','', 'style="flex:none;width:86px"')+'</div></div>';}).join(''));
     h+=card('PLACE','시간 예산과 엿새 지도 · 핵심 한 줄을 미리 정하면 아침에 고르지 않습니다',
       '<div class="sums">'+['수익','성장','유지','여유'].map(function(x,i){return '<div>'+x+' h'+I(P+'budget.'+i,'0','', 'inputmode="decimal" style="text-align:center;font-weight:700;padding:2px"')+'</div>';}).join('')+'</div>'+
-      W.map.map(function(x,i){ var n=(k-1)*7+i+1; return '<div class="gblk"><div class="t"><b>D'+(i+1)+'</b><span class="hint" style="width:92px;flex:none;margin:0">'+dateOf(n)+'</span></div><div class="t" style="padding-left:34px"><span style="color:#ad8a55">★</span>'+I(P+'map.'+i+'.t','그날의 핵심')+'</div><div class="t" style="padding-left:34px">'+I(P+'map.'+i+'.fix','고정 일정')+'</div></div>';}).join('')+
-      row('7일째',Tm(P+'rvt')+I(P+'rvp','어디서')));
+      W.map.map(function(x,i){ var n=(k-1)*7+i+1; return '<div class="gblk"><div class="t"><b>D'+(i+1)+'</b><span class="hint" style="width:92px;flex:none;margin:0">'+dateOf(n)+'</span></div><div class="t" style="padding-left:34px"><span style="color:#ad8a55">★</span>'+I(P+'map.'+i+'.t','그날의 핵심')+'</div><div class="t" style="padding-left:34px">'+I(P+'map.'+i+'.fix','고정 일정')+'</div>'+(cl?'<div class="t calw" style="padding-left:34px" data-calh="'+n+'">'+calLine(cl,n)+'</div>':'')+'</div>';}).join('')+
+      row('7일째',Tm(P+'rvt')+I(P+'rvp','어디서'))+(cl?'<div class="calw" data-calh="'+(k*7)+'">'+calLine(cl,k*7)+'</div>':'')+
+      (calOn()?'<div class="cbl"><button class="btn sm" data-a="caladd" data-k="review">7일째 리뷰를 캘린더에 넣기</button></div>':''));
     h+=card('GUARD','지키기',row('만약',I(P+'if1','이번 주 가장 큰 걸림돌'))+row('그러면',I(P+'if2','그때 할 행동'))+row('고정 블록',I(P+'block','매일 같은 시간에 할 것')+Tm(P+'btime'))+
       ['몸','마음','배움','관계'].map(function(x,i){return row(x,I(P+'renew.'+i,'나를 채울 것'));}).join(''));
   } else {
@@ -374,16 +515,17 @@ function vSet(){
       row('알림 권한', st==='web'?'<span class="hint">앱에서만 동작합니다</span>':(st==='granted'?'<span class="st">켜짐</span>':'<span class="st no">꺼짐</span><button class="btn sm" data-a="asknotif">권한 켜기</button>'))+
       (window.Android?row('정시 알림', ex?'<span class="st">가능</span>':'<span class="st no">몇 분 늦을 수 있음</span>'):'')+
       '<button class="btn wide" data-a="testnotif">테스트 알림 보내기</button><p class="note">알림이 오지 않으면 휴대전화 설정의 배터리 항목에서 이 앱을 ‘제한 없음’으로 바꿔 주세요.</p>')+
-    card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
+    calSet()+card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
     card('BACKUP','백업','<button class="btn wide" data-a="export">파일로 내보내기</button><button class="btn wide" data-a="import">파일에서 불러오기</button><p class="note">기록은 이 휴대전화 안에만 저장됩니다. 앱을 지우거나 기기를 바꾸기 전에 내보내 두세요.</p>')+
-    card('RESET','전부 지우기','<button class="btn wide" style="border-color:#b3261e;color:#b3261e" data-a="reset">모든 기록 지우기</button>')+
+    updSet()+card('RESET','전부 지우기','<button class="btn wide" style="border-color:#b3261e;color:#b3261e" data-a="reset">모든 기록 지우기</button>')+
     '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 __VER__</p>';
 }
 function render(keep){
   var y=window.scrollY, html='', gate=needGoals(), nav=document.getElementById('nav');
   try{ html = gate?vGate():UI.tab==='today'?vToday():UI.tab==='week'?vWeek():UI.tab==='board'?vBoard():UI.tab==='map'?vMap():vSet(); }
   catch(e){ html='<section class="card"><h2><b>ERROR</b></h2><p class="note">'+esc(e&&e.stack||e)+'</p></section>'; }
-  document.getElementById('v').innerHTML=html;
+  var ub=''; try{ ub=updBar(); }catch(e){}
+  document.getElementById('v').innerHTML=ub+html;
   nav.style.display=gate?'none':'';                       // no tabs until the goals are in: there is nowhere else to go
   nav.innerHTML=gate?'':TABS.map(function(t){return '<button data-a="tab" data-v="'+t[0]+'" class="'+(UI.tab===t[0]?'on':'')+'"><i></i>'+t[1]+'</button>';}).join('');
   document.body.className=gate?'gate':'';
@@ -424,11 +566,39 @@ var ACT={
   export:function(){ var name='life-growth-backup-'+iso(new Date()).replace(/-/g,'')+'.json', text=JSON.stringify(S); window.flush();
     if(window.Android) Android.exportFile(name,text); else { var a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:'application/json'})); a.download=name; a.click(); } },
   import:function(){ if(window.Android) Android.importFile(); else { var f=document.createElement('input'); f.type='file'; f.onchange=function(){ var r=new FileReader(); r.onload=function(){ window.onImport(r.result); }; r.readAsText(f.files[0]); }; f.click(); } },
+  calon:function(){ if(!hasCal()) return; if(Android.calState()==='granted'){ S.cal.on=1; S.cal.no=0; save(); CALC={}; render(true); } else { UI.calWait=1; Android.askCal(); } },
+  calno:function(){ S.cal.no=1; save(); render(true); },
+  caloff:function(){ S.cal.on=0; S.cal.no=1; UI.calWait=0; save(); render(true); },
+  calperm:function(){ if(hasCal()){ UI.calWait=1; Android.askCal(); } },
+  calhide:function(el,p,v){ var id=+v, i=S.cal.hide.indexOf(id); if(i>=0) S.cal.hide.splice(i,1); else S.cal.hide.push(id); save(); el.className='tg '+(i>=0?'on':''); },
+  calshow:function(){ if(hasCal()) Android.calShow(String(dayDate(UI.n).getTime()+12*36e5)); },
+  calev:function(el){ if(hasCal()) Android.calOpen(el.dataset.id,el.dataset.b,el.dataset.e); },
+  // Opens the calendar app's "new event" screen, filled in; the event is saved there, by the user.
+  caladd:function(el){
+    if(!hasCal()) return;
+    var k=el.dataset.k, n, title, time, dur, where='';
+    if(k==='todo'){ n=UI.n; var t=eday(n).todos[+el.dataset.i], B=eboard(); title=t.t; time=t.time; dur=+t.est>0?Math.round(+t.est*(+B.mult>0?+B.mult:1)):30; }   // the same minutes as "잡을 시간"
+    else if(k==='first'){ var D=eday(UI.n); n=UI.n+1; title=D.first; time=D.ftime; dur=30; }
+    else { var W=eweek(UI.wk); n=UI.wk*7; title='7일째 리뷰와 설계'; time=W.rvt; dur=60; where=W.rvp||''; }
+    title=String(title||'').trim();
+    if(!title){ alert('먼저 내용을 적어 주세요.'); return; }
+    if(!/^\d\d:\d\d$/.test(time||'')){ alert('시작 시간을 먼저 골라 주세요.'); return; }
+    var d=dayDate(n), b=new Date(d.getFullYear(),d.getMonth(),d.getDate(),+time.slice(0,2),+time.slice(3)).getTime();
+    Android.calAdd(title,String(b),String(b+Math.max(5,Math.min(dur,720))*6e4),where);
+  },
+  updgo:function(){ if(hasUpd()) Android.updOpen(); },
+  updskip:function(el,p,v){ S.upd.skip=+v; save(); var b=document.getElementById('updbar'); if(b) b.outerHTML=''; },
+  updauto:function(el){ S.upd.auto=S.upd.auto?0:1; save(); el.className='tg '+(S.upd.auto?'on':''); },
+  updnow:function(el){ if(!hasUpd()||UI.updAsk===1) return; UI.updAsk=1; if(el) el.textContent='확인하는 중…'; Android.updCheck(true); },
   reset:function(){ if(confirm('모든 기록을 지웁니다. 되돌릴 수 없습니다.')){ S=fresh(); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); } }
 };
 window.onImport=function(text){ try{ var s=JSON.parse(text); if(!s||typeof s!=='object'||!s.days) throw 0; if(!confirm('불러온 파일로 지금 기록을 바꿉니다.')) return; var o=fresh(); for(var k in s) o[k]=s[k]; S=norm(o); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); askOnce(); }catch(e){ alert('이 앱의 백업 파일이 아닙니다.'); } };
 window.onExported=function(ok){ alert(ok?'저장했습니다.':'저장하지 못했습니다.'); };
 window.onNotif=function(){ if(UI.tab==='set') render(true); };
+window.onCal=calSync; window.onResume=function(){ calSync(); updAuto(); };
+window.onUpdate=function(){ if(UI.updAsk===1) UI.updAsk=2; updPaint(); };
+window.onUpdFail=function(){ alert('브라우저를 열지 못했습니다.'); };
+window.onCalFail=function(){ alert('캘린더 앱을 열지 못했습니다.'); };
 window.goToday=function(){ UI.tab='today'; UI.n=0; render(); };
 window.onBack=function(){ if(needGoals()) return false; if(UI.tab!=='today'){ UI.tab='today'; UI.n=0; render(); return true; } return false; };
 
@@ -444,7 +614,7 @@ document.addEventListener('change',function(e){ var t=e.target;
 });
 var paintV=null;
 function cellAt(e){ var el=document.elementFromPoint(e.clientX,e.clientY); return el&&el.classList&&el.classList.contains('c')&&el.parentNode.classList.contains('cells')?el:null; }
-function paint(c){ var D=eday(UI.n), i=+c.dataset.i, s=(D.strip+new Array(37).join(' ')).slice(0,36).split(''); if(s[i]===paintV) return; s[i]=paintV; D.strip=s.join(''); c.className='c '+cellCls(paintV)+((i%12)%2===0&&i%12?' hb':''); save(); }
+function paint(c){ var D=eday(UI.n), i=+c.dataset.i, s=(D.strip+new Array(37).join(' ')).slice(0,36).split(''); if(s[i]===paintV) return; s[i]=paintV; D.strip=s.join(''); c.className='c '+cellCls(paintV)+((i%12)%2===0&&i%12?' hb':'')+(c.classList.contains('bz')?' bz':''); save(); }
 document.addEventListener('pointerdown',function(e){ var c=cellAt(e); if(!c) return; var cur=(eday(UI.n).strip||'')[+c.dataset.i]||' '; paintV=(cur===UI.brush)?' ':UI.brush; paint(c); e.preventDefault(); });
 document.addEventListener('pointermove',function(e){ if(paintV===null) return; var c=cellAt(e); if(c) paint(c); });
 function endPaint(){ if(paintV===null) return; paintV=null; var el=document.getElementById('sums'); if(el) el.outerHTML=sumsHTML(eday(UI.n)); }
@@ -490,6 +660,7 @@ function selftest(){
     out.push('gate ok');
     demo();
     UI.tab='today'; UI.n=0; render(); if(document.querySelector('.tile .n').textContent.indexOf('10')<0) throw 'day number';
+    if($('calbox')||document.querySelector('[data-a=caladd]')) throw 'calendar outside the app';
     if(goalCount(2,0)!==3||goalCount(2,2)!==2||vt().indexOf('3 / 5회')<0) throw 'goal count';
     var s=sums(S.days[8]); if(s.f+s.h+s.d+s.x<=0) throw 'sums'; out.push('sums '+JSON.stringify(s));
     var m=mult(2); if(Math.abs(m-(130*3)/(100*3))>0.001) throw 'mult '+m; out.push('mult '+m.toFixed(2));
@@ -500,6 +671,87 @@ function selftest(){
     UI.n=14; render(); if(document.getElementById('v').textContent.indexOf('REVIEW DAY')<0) throw 'seventh';
     UI.n=9; render(); ACT.cyc(document.querySelector('[data-a=cyc]')); if(S.days[9].todos[0].st!==2) throw 'cycle';
     setp('days.9.q','x'); if(S.days[9].q!=='x') throw 'setp';
+    // 4. calendar, with a stand-in for the phone: events built around day 9 of the demo
+    var perm='denied', added=[], opened=[], said=[], EV=[], real=window.Android, realAlert=window.alert;
+    window.alert=function(m){ said.push(m); };
+    window.Android={load:function(){return '';},save:function(){},setAlarms:function(){},notifState:function(){return 'granted';},exactOk:function(){return true;},askNotif:function(){},testNotif:function(){},
+      calState:function(){return perm;}, askCal:function(){ perm='granted'; window.onCal(); }, calEvents:function(){ return JSON.stringify(EV); },
+      calList:function(){ return JSON.stringify([{id:1,name:'내 일정',acc:'me@example.com',google:1,col:-12627531,vis:1},{id:2,name:'대한민국의 휴일',acc:'me@example.com',google:1,col:-16738680,vis:1}]); },
+      calAdd:function(t,b,e,w){ added.push([t,+b,+e,w]); }, calOpen:function(i){ opened.push('ev'+i); }, calShow:function(m){ opened.push('day'+m); }};
+    try{
+      demo(); CALC={}; UI.calWait=0;
+      var at=function(n,h,m){ var d=dayDate(n); return new Date(d.getFullYear(),d.getMonth(),d.getDate(),h,m||0).getTime(); }, utc=function(n){ var d=dayDate(n); return Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()); };
+      EV=[{id:1,b:utc(9),e:utc(10),t:'기념일',a:1,cal:1,loc:'',col:-12627531,x:0},{id:2,b:utc(9),e:utc(11),t:'출장',a:1,cal:1,x:0},
+        {id:3,b:at(9,10),e:at(9,11),t:'치과 <b>검진</b>',a:0,cal:1,loc:'강남',x:0},{id:4,b:at(9,23),e:at(10,2),t:'야간 작업',a:0,cal:1,x:0},
+        {id:5,b:at(9,22),e:at(10,0),t:'마감',a:0,cal:1,x:0},{id:6,b:at(9,15),e:at(9,15),t:'알림',a:0,cal:1,x:0},
+        {id:7,b:at(9,13),e:at(9,14),t:'취소된 일정',a:0,cal:1,x:1},{id:8,b:at(9,16),e:at(9,17),t:'휴일 캘린더 일정',a:0,cal:2,x:0},{id:9,b:at(8,9),e:at(8,10),t:'어제 일정',a:0,cal:1,x:0}];
+      var names=function(n){ return calDay(EV,n).map(function(e){ return e.lab+' '+e.t; }).join(' / '); };
+      // not connected: an invitation, no events, no calendar buttons; connecting asks the phone once
+      UI.tab='today'; UI.n=9; render();
+      if(!$('calbox')||$('calbox').textContent.indexOf('연결하기')<0||document.querySelector('.evr')||document.querySelector('[data-a=caladd]')) throw 'cal invitation';
+      ACT.calon(); if(S.cal.on!==1||perm!=='granted'||!document.querySelector('.evr')) throw 'cal connect';
+      // which events belong to which day, in any time zone
+      if(names(9)!=='종일 기념일 / 종일 출장 / 10:00–11:00 치과 <b>검진</b> / 15:00 알림 / 16:00–17:00 휴일 캘린더 일정 / 22:00–24:00 마감 / 23:00– 야간 작업') throw 'cal day 9: '+names(9);
+      if(names(10)!=='종일 출장 / –02:00 야간 작업') throw 'cal day 10: '+names(10);
+      if(names(8)!=='09:00–10:00 어제 일정') throw 'cal day 8: '+names(8);
+      if(names(11)!=='') throw 'cal day 11: '+names(11);
+      var busy=function(n){ var r=[]; calBusy(calDay(EV,n),n).forEach(function(b,i){ if(b) r.push(i); }); return r.join(','); };
+      if(busy(9)!=='8,9,18,20,21,32,33,34,35'||busy(10)!=='') throw 'cal busy '+busy(9)+' | '+busy(10);
+      // the day page: titles are shown as text, the strip marks busy half-hours and keeps the mark when painted over
+      if(document.querySelectorAll('.evr').length!==7||document.querySelector('.evr .en b')||$('calbox').textContent.indexOf('<b>검진</b>')<0||$('calbox').textContent.indexOf('강남')<0) throw 'cal card';
+      var cs=document.querySelectorAll('.cells .c'); if(document.querySelectorAll('.cells .c.bz').length!==9||!cs[8].classList.contains('bz')||$('calleg').style.display==='none') throw 'cal strip';
+      paintV='f'; paint(cs[8]); paintV=null; if(!cs[8].classList.contains('bz')||!cs[8].classList.contains('f')) throw 'cal strip painted';
+      // back from the calendar app: new events appear without the page being redrawn
+      document.querySelector('.tile').dataset.keep='1'; EV.push({id:10,b:at(9,12),e:at(9,12,30),t:'새 일정',a:0,cal:1,x:0}); window.onResume();
+      if($('calbox').textContent.indexOf('새 일정')<0||!document.querySelectorAll('.cells .c')[12].classList.contains('bz')||document.querySelector('.tile').dataset.keep!=='1') throw 'cal resume';
+      // planner -> calendar: a starred task, tomorrow's first block, the seventh-day review
+      var cb=document.querySelector('[data-a=caladd][data-k=todo]'); if(!cb) throw 'cal button';
+      ACT.caladd(cb); if(added.length!==1||added[0][0]!=='제안서 초안 끝내기'||added[0][1]!==at(9,9,30)||added[0][2]!==at(9,9,30)+84*6e4) throw 'cal add task '+JSON.stringify(added);
+      ACT.caladd({dataset:{k:'first'}}); if(added.length!==1||said.length!==1) throw 'cal add empty';
+      S.days[9].first='통화 준비'; ACT.caladd({dataset:{k:'first'}}); if(added.length!==1||said.length!==2) throw 'cal add no time';
+      S.days[9].ftime='08:00'; ACT.caladd({dataset:{k:'first'}}); if(added.length!==2||added[1][0]!=='통화 준비'||added[1][1]!==at(10,8)||added[1][2]!==at(10,8,30)) throw 'cal add first';
+      UI.tab='week'; UI.wk=2; UI.sub='design'; S.weeks[2].rvt='20:00'; S.weeks[2].rvp='집'; render();
+      ACT.caladd(document.querySelector('[data-a=caladd][data-k=review]')); if(added.length!==3||added[2][1]!==at(14,20)||added[2][2]!==at(14,21)||added[2][3]!=='집') throw 'cal add review';
+      // the week map shows each day's events next to the fixed-schedule line
+      var w9=document.querySelector('[data-calh="9"]'), w14=document.querySelector('[data-calh="14"]');
+      if(!w9||w9.textContent.indexOf('종일 기념일')<0||w9.textContent.indexOf('외 ')<0||!w14||w14.textContent!==''||document.querySelector('[data-calh="10"]').textContent.indexOf('~02:00 야간 작업')<0) throw 'cal week';
+      // settings: the calendars, switching one off, switching the link off
+      UI.tab='set'; render(); if(vt().indexOf('연결됨')<0||vt().indexOf('대한민국의 휴일')<0||vt().indexOf('me@example.com · 구글')<0) throw 'cal settings';
+      ACT.calhide(document.querySelector('[data-a=calhide][data-v="2"]'),null,'2'); if(S.cal.hide.join()!=='2'||names(9).indexOf('휴일 캘린더')>=0) throw 'cal hide';
+      ACT.calhide(document.querySelector('[data-a=calhide][data-v="2"]'),null,'2'); if(S.cal.hide.length) throw 'cal unhide';
+      ACT.calev({dataset:{id:'3',b:'1',e:'2'}}); UI.n=9; ACT.calshow(); if(opened.length!==2||opened[0]!=='ev3'||opened[1].indexOf('day')!==0) throw 'cal open';
+      perm='denied'; UI.tab='today'; UI.n=9; render(); if($('calbox').textContent.indexOf('권한')<0||document.querySelector('.evr')||document.querySelector('.c.bz')) throw 'cal permission lost';
+      perm='granted'; ACT.caloff(); if(S.cal.on||$('calbox')||document.querySelector('[data-a=caladd]')) throw 'cal off';
+      S.cal.no=0; render(); if(!$('calbox')) throw 'cal invitation again'; ACT.calno(); if($('calbox')||!S.cal.no) throw 'cal not now';
+      if(norm({cal:{on:1}}).cal.hide.length!==0||norm({cal:{on:1}}).cal.on!==1||norm({}).cal.on!==0||fresh().cal.on!==0) throw 'cal norm';
+      out.push('calendar ok (UTC'+(-new Date().getTimezoneOffset()/60)+')');
+      // 5. new versions, with the same stand-in: a notice above the page, "later", the settings card
+      var UST={cur:'1.5',code:6,latest:6,name:'1.5',notes:'',at:0,err:0}, checks=[], opens=0;
+      demo(); UI.tab='today'; UI.n=9; UI.updAsk=0; render(); if($('updbar')) throw 'upd before the bridge';
+      Android.updState=function(){ return JSON.stringify(UST); }; Android.updCheck=function(f){ checks.push(!!f); }; Android.updOpen=function(){ opens++; };
+      render(); if($('updbar')) throw 'upd none';
+      updAuto(); if(checks.length!==1||checks[0]!==false) throw 'upd auto check';
+      UST.latest=7; UST.name='1.6'; UST.notes='일정 <b>수정</b>'; UST.at=Date.now();
+      var first=document.querySelector('#v .in'); first.focus(); document.querySelector('.tile').dataset.keep='1'; window.onUpdate();
+      if(!$('updbar')||$('updbar').textContent.indexOf('새 버전 1.6 · 지금 1.5')<0||$('updbar').querySelector('p b')||$('updbar').textContent.indexOf('<b>수정</b>')<0) throw 'upd notice';
+      if(document.querySelector('.tile').dataset.keep!=='1'||$('v').firstElementChild.id!=='updbar') throw 'upd notice redrew the page';
+      first.blur(); ACT.updgo(); if(opens!==1) throw 'upd open';
+      ['week','board','map','set'].forEach(function(t){ UI.tab=t; UI.sub='design'; render(); if($('v').firstElementChild.id!=='updbar'||vt().indexOf('ERROR')>=0) throw 'upd on '+t; });
+      if(vt().indexOf('새 버전 확인')<0||!document.querySelector('.card:not(.upd) [data-a=updgo]')) throw 'upd settings new';
+      ACT.updskip($('updbar').querySelector('[data-a=updskip]'),null,'7'); if(S.upd.skip!==7||$('updbar')) throw 'upd later';
+      UI.tab='today'; render(); if($('updbar')) throw 'upd later stays';
+      UI.tab='set'; render(); if(!document.querySelector('[data-a=updgo]')) throw 'upd later keeps the settings button';
+      UST.latest=8; UST.name='1.7'; render(); if(!$('updbar')||$('updbar').textContent.indexOf('1.7')<0) throw 'upd newer again';
+      UST.latest=6; UST.name='1.5'; UST.notes=''; UST.at=0; render(); if($('updbar')||vt().indexOf('아직 확인하지 않았습니다')<0) throw 'upd never checked';
+      ACT.updnow(document.querySelector('[data-a=updnow]')); if(checks[checks.length-1]!==true||UI.updAsk!==1) throw 'upd manual check';
+      ACT.updnow(null); if(checks.length!==2) throw 'upd double check';
+      UST.err=1; window.onUpdate(); if(UI.updAsk!==2||vt().indexOf('확인하지 못했습니다')<0) throw 'upd failed check';
+      ACT.updnow(document.querySelector('[data-a=updnow]')); UST.err=0; UST.at=Date.now(); window.onUpdate(); if(vt().indexOf('최신 버전입니다')<0||vt().indexOf('마지막 확인')<0) throw 'upd up to date';
+      ACT.updauto(document.querySelector('[data-a=updauto]')); if(S.upd.auto!==0) throw 'upd auto off'; var c0=checks.length; updAuto(); window.onResume(); if(checks.length!==c0) throw 'upd auto off still checks';
+      ACT.updauto(document.querySelector('[data-a=updauto]')); window.onResume(); if(S.upd.auto!==1||checks.length!==c0+1||checks[c0]!==false) throw 'upd auto on';
+      if(norm({}).upd.auto!==1||norm({upd:{auto:0}}).upd.auto!==0||norm({upd:{skip:'7'}}).upd.skip!==7||fresh().upd.auto!==1) throw 'upd norm';
+      out.push('update ok');
+    } finally { window.alert=realAlert; if(real===undefined) delete window.Android; else window.Android=real; }
     document.title='SELFTEST OK '+out.join(' | ');
   }catch(e){ document.title='SELFTEST FAIL '+(e&&e.stack||e); }
 }
@@ -507,7 +759,7 @@ if(location.hash==='#selftest') selftest();
 else {
   if(location.hash.indexOf('#demo')===0){ demo(); var a=location.hash.split(':'); UI.tab=a[1]||'today'; if(a[2]) UI.sub=a[2]; if(a[3]){ UI.n=+a[3]; UI.wk=+a[3]; } }
   if(location.hash.indexOf('#gate')===0){ S=fresh(); if(location.hash==='#gatemiss'){ eboard().goals[0]={t:'3월 말까지 신규 고객 30명',why:'매출의 바닥을 올리려고',act:'문의 고객에게 전화',n:'5'}; } }   // preview states for screenshots
-  pushAlarms(); render(); askOnce();
+  pushAlarms(); render(); askOnce(); updAuto();
   if(location.hash==='#gatemiss') ACT.start();
 }
 </script>

@@ -9,6 +9,7 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -27,9 +28,10 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 public class MainActivity extends Activity {
-    private static final int REQ_NOTIF = 7, REQ_EXPORT = 21, REQ_IMPORT = 22;
+    private static final int REQ_NOTIF = 7, REQ_CAL = 8, REQ_EXPORT = 21, REQ_IMPORT = 22;
     private WebView web;
     private String pendingExport;
+    private long calAskedAt;
 
     @Override
     protected void onCreate(Bundle saved) {
@@ -76,6 +78,12 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        js("window.onResume && window.onResume()");          // back from the calendar app or from settings: events may have changed
+    }
+
+    @Override
     public void onBackPressed() {
         if (web == null) {
             super.onBackPressed();
@@ -93,6 +101,21 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
         super.onRequestPermissionsResult(code, perms, results);
         if (code == REQ_NOTIF) js("window.onNotif && window.onNotif()");
+        if (code == REQ_CAL) {
+            boolean ok = results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED;
+            // An answer that comes back at once means Android showed no dialog (the user chose "don't ask again" earlier):
+            // the only place left to switch the permission on is the app's page in the phone's settings.
+            if (!ok && SystemClock.elapsedRealtime() - calAskedAt < 500 && !shouldShowRequestPermissionRationale(Cal.PERM)) openAppSettings();
+            js("window.onCal && window.onCal()");
+        }
+    }
+
+    private void openAppSettings() {
+        try {
+            startActivity(new Intent("android.settings.APPLICATION_DETAILS_SETTINGS", Uri.fromParts("package", getPackageName(), null)));
+        } catch (Exception e) {
+            // settings screen not available
+        }
     }
 
     @Override
@@ -216,6 +239,106 @@ public class MainActivity extends Activity {
             Notifier.show(MainActivity.this, 9, "LIFE & GROWTH", "알림은 이렇게 옵니다. 누르면 오늘 장이 열립니다.");
         }
 
+        // ---- calendar (see Cal) ----
+
+        @JavascriptInterface
+        public String calState() {
+            return Cal.granted(MainActivity.this) ? "granted" : "denied";
+        }
+
+        @JavascriptInterface
+        public void askCal() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    if (Cal.granted(MainActivity.this)) {
+                        js("window.onCal && window.onCal()");
+                        return;
+                    }
+                    calAskedAt = SystemClock.elapsedRealtime();
+                    requestPermissions(new String[] { Cal.PERM }, REQ_CAL);
+                }
+            });
+        }
+
+        /** Events between two moments given in epoch milliseconds (as text, so that no digit is lost on the way over). */
+        @JavascriptInterface
+        public String calEvents(String fromMs, String toMs) {
+            try {
+                return Cal.events(MainActivity.this, Long.parseLong(fromMs), Long.parseLong(toMs));
+            } catch (Exception e) {
+                return "[]";
+            }
+        }
+
+        @JavascriptInterface
+        public String calList() {
+            return Cal.calendars(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void calAdd(String title, String beginMs, String endMs, String where) {
+            try {
+                startCal(Cal.insert(title, Long.parseLong(beginMs), Long.parseLong(endMs), where));
+            } catch (Exception e) {
+                js("window.onCalFail && window.onCalFail()");
+            }
+        }
+
+        @JavascriptInterface
+        public void calOpen(String eventId, String beginMs, String endMs) {
+            try {
+                startCal(Cal.view(Long.parseLong(eventId), Long.parseLong(beginMs), Long.parseLong(endMs)));
+            } catch (Exception e) {
+                js("window.onCalFail && window.onCalFail()");
+            }
+        }
+
+        @JavascriptInterface
+        public void calShow(String ms) {
+            try {
+                startCal(Cal.day(Long.parseLong(ms)));
+            } catch (Exception e) {
+                js("window.onCalFail && window.onCalFail()");
+            }
+        }
+
+        // ---- new versions (see Updater) ----
+
+        @JavascriptInterface
+        public String updState() {
+            return Updater.state(MainActivity.this);
+        }
+
+        @JavascriptInterface
+        public void updCheck(boolean force) {
+            Updater.check(MainActivity.this, force, new Runnable() {
+                @Override
+                public void run() {
+                    js("window.onUpdate && window.onUpdate()");
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void updOpen() {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        Intent i = Updater.open(MainActivity.this);
+                        if (i != null) {
+                            startActivity(i);
+                            return;
+                        }
+                    } catch (Exception e) {
+                        // no browser
+                    }
+                    js("window.onUpdFail && window.onUpdFail()");
+                }
+            });
+        }
+
         @JavascriptInterface
         public void exportFile(String name, String text) {
             pendingExport = text;
@@ -251,6 +374,15 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    private void startCal(final Intent i) {
+        runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                if (!Cal.start(MainActivity.this, i)) js("window.onCalFail && window.onCalFail()");
+            }
+        });
     }
 
     private boolean askedOnce;

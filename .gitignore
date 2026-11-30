@@ -6,6 +6,7 @@ keystore.properties
 
 # build tools and build output
 tools/
+tools
 build/
 *.class
 

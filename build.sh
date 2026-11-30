@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds the signed APK from app/ (manifest, resources, Java sources) and web/ (the page and its texts).
-# Result: dist/LIFE-GROWTH-Planner-v<versionName>.apk
+# Result: dist/LIFE-GROWTH-Planner-v<versionName>.apk and dist/latest.json (version, file name, app/release-notes.txt)
 #
 # Needs
 #   tools/android.jar   Android platform jar (API 34)
@@ -31,7 +31,7 @@ VER=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xm
 rm -rf build && mkdir -p build/gen build/classes build/dex build/out dist
 "$AAPT" compile --dir app/res -o build/res.zip
 "$AAPT" link -o build/base.apk -I tools/android.jar --manifest app/AndroidManifest.xml --java build/gen -A app/assets build/res.zip
-javac -source 8 -target 8 -bootclasspath tools/android.jar -Xlint:-options -d build/classes $(find app/src build/gen -name "*.java") 2>&1 | grep -v "^Picked up\|^Note:" || true
+javac -encoding UTF-8 -source 8 -target 8 -bootclasspath tools/android.jar -Xlint:-options -d build/classes $(find app/src build/gen -name "*.java") 2>&1 | grep -v "^Picked up\|^Note:" || true
 java -cp "$D8JAR" com.android.tools.r8.D8 --release --min-api 26 --lib tools/android.jar --output build/dex $(find build/classes -name "*.class") 2>&1 | grep -v "^Picked up" || true
 python3 -c "
 import zipfile, shutil
@@ -40,3 +40,17 @@ z=zipfile.ZipFile('build/unsigned.apk','a',zipfile.ZIP_DEFLATED); z.write('build
 java -jar tools/uas.jar -a build/unsigned.apk --ks "$KS" --ksAlias "$ALIAS" --ksPass "$PW" --ksKeyPass "$PW" -o build/out 2>&1 | grep -E "success|verified|error|Error" || true
 cp build/out/unsigned-aligned-signed.apk "dist/LIFE-GROWTH-Planner-v$VER.apk"
 ls -la "dist/LIFE-GROWTH-Planner-v$VER.apk"
+
+# dist/latest.json is what installed apps read to learn that a newer version exists (see Updater.java).
+# Push it in the same commit as the APK it names, never before it.
+python3 - <<'PY'
+import json, os, re
+m = open('app/AndroidManifest.xml', encoding='utf-8').read()
+code = int(re.search(r'android:versionCode="(\d+)"', m).group(1))
+name = re.search(r'android:versionName="([^"]+)"', m).group(1)
+notes = open('app/release-notes.txt', encoding='utf-8').read().strip()[:200] if os.path.exists('app/release-notes.txt') else ''
+apk = 'LIFE-GROWTH-Planner-v%s.apk' % name
+assert os.path.exists('dist/' + apk), apk
+json.dump({'versionCode': code, 'versionName': name, 'apk': apk, 'notes': notes}, open('dist/latest.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+print('dist/latest.json ->', code, name, apk)
+PY
