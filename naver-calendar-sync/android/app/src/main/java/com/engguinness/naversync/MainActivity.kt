@@ -33,6 +33,9 @@ class MainActivity : Activity() {
     private lateinit var targetSpinner: Spinner
     private lateinit var syncButton: Button
     private lateinit var logView: TextView
+    private lateinit var loadButton: Button
+    private lateinit var loadStatus: TextView
+    private lateinit var syncStatus: TextView
     private var deviceCalendars: List<DeviceCalendar> = emptyList()
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -68,10 +71,13 @@ class MainActivity : Activity() {
         }
         root.addView(idInput); root.addView(pwInput)
         root.addView(hint("네이버 → 내정보 → 보안설정 → 2단계 인증을 켠 뒤, '애플리케이션 비밀번호'에서 발급한 값을 넣으세요."))
-        root.addView(Button(this).apply {
+        loadButton = Button(this).apply {
             text = "저장하고 네이버 캘린더 불러오기"
             setOnClickListener { saveCredentials(); loadNaverCalendars() }
-        })
+        }
+        root.addView(loadButton)
+        loadStatus = TextView(this).apply { textSize = 14f; setTextIsSelectable(true); visibility = View.GONE }
+        root.addView(loadStatus)
 
         root.addView(label("2. 가져올 네이버 캘린더"))
         naverBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -89,6 +95,8 @@ class MainActivity : Activity() {
             setOnClickListener { runSync() }
         }
         root.addView(syncButton, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(24) })
+        syncStatus = TextView(this).apply { textSize = 14f; setTextIsSelectable(true); visibility = View.GONE }
+        root.addView(syncStatus)
 
         root.addView(Switch(this).apply {
             text = "30분마다 자동 동기화"
@@ -169,18 +177,35 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showStatus(view: TextView, text: String, error: Boolean = false) {
+        view.visibility = View.VISIBLE
+        view.setTextColor(if (error) Color.rgb(200, 40, 40) else Color.rgb(30, 110, 60))
+        view.text = text
+    }
+
+    private fun errorText(e: Throwable): String =
+        if (e is NaverAuthException) e.message.orEmpty() else "${e.javaClass.simpleName}: ${e.message}"
+
     private fun loadNaverCalendars() {
-        if (prefs.naverId.isBlank() || prefs.naverPassword.isBlank()) { toast("아이디와 앱 비밀번호를 입력하세요"); return }
-        logView.text = "네이버 캘린더 목록을 불러오는 중…"
+        if (prefs.naverId.isBlank() || prefs.naverPassword.isBlank()) {
+            showStatus(loadStatus, "아이디와 앱 비밀번호를 입력하세요", error = true); return
+        }
+        loadButton.isEnabled = false
+        loadButton.text = "불러오는 중…"
+        showStatus(loadStatus, "저장했어요. 네이버에 접속하는 중…")
         Thread {
-            try {
+            val result: Pair<String, Boolean> = try {
                 val cals = engine.loadNaverCalendars()
-                runOnUiThread {
-                    renderNaverCalendars(cals)
-                    logView.text = "네이버 캘린더 ${cals.size}개를 찾았어요."
-                }
-            } catch (e: Exception) {
-                runOnUiThread { logView.text = "불러오기 실패: ${e.message}" }
+                runOnUiThread { renderNaverCalendars(cals) }
+                "네이버 캘린더 ${cals.size}개를 찾았어요. 아래에서 고르세요." to false
+            } catch (e: Throwable) {
+                "불러오기 실패\n${errorText(e)}" to true
+            }
+            runOnUiThread {
+                showStatus(loadStatus, result.first, result.second)
+                logView.text = result.first
+                loadButton.isEnabled = true
+                loadButton.text = "저장하고 네이버 캘린더 불러오기"
             }
         }.start()
     }
@@ -192,14 +217,15 @@ class MainActivity : Activity() {
         }
         syncButton.isEnabled = false
         syncButton.text = "동기화 중…"
+        showStatus(syncStatus, "동기화 중…")
         val lines = StringBuilder()
         logView.text = ""
         Thread {
             val time = SimpleDateFormat("M/d HH:mm", Locale.KOREA).format(Date())
             val result = try {
                 engine.run { line -> runOnUiThread { lines.appendLine(line); logView.text = lines } }
-            } catch (e: Exception) {
-                "실패: ${e.message}"
+            } catch (e: Throwable) {
+                "실패: ${errorText(e)}"
             }
             prefs.lastLog = "[$time] $result"
             runOnUiThread {
@@ -208,7 +234,7 @@ class MainActivity : Activity() {
                 renderNaverCalendars(prefs.naverCalendars)
                 syncButton.isEnabled = true
                 syncButton.text = "지금 동기화"
-                toast(result)
+                showStatus(syncStatus, result, result.startsWith("실패"))
             }
         }.start()
     }

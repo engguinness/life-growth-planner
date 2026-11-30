@@ -25,6 +25,8 @@ class CalDav(user: String, password: String) {
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
     private val xml = "application/xml; charset=utf-8".toMediaType()
 
@@ -35,16 +37,26 @@ class CalDav(user: String, password: String) {
     }
 
     private fun send(method: String, url: String, depth: String, body: String): String {
-        val req = Request.Builder().url(url)
-            .header("Authorization", auth)
-            .header("Depth", depth)
-            .method(method, body.toRequestBody(xml))
-            .build()
-        client.newCall(req).execute().use { resp ->
-            if (resp.code == 401 || resp.code == 403) throw NaverAuthException()
-            if (resp.code !in 200..299) throw Exception("네이버 서버 응답 오류 (${resp.code})")
-            return resp.body?.string().orEmpty()
+        var target = url
+        repeat(6) {
+            val req = Request.Builder().url(target)
+                .header("Authorization", auth)
+                .header("Depth", depth)
+                .header("User-Agent", "NaverCalendarSync/1.0 (Android)")
+                .method(method, body.toRequestBody(xml))
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (resp.code in listOf(301, 302, 303, 307, 308)) {
+                    val loc = resp.header("Location") ?: throw Exception("네이버 서버 이동 주소 없음 (${resp.code})")
+                    target = resolve(loc, target)
+                    return@repeat
+                }
+                if (resp.code == 401 || resp.code == 403) throw NaverAuthException()
+                if (resp.code !in 200..299) throw Exception("네이버 서버 응답 오류 ${resp.code} ($method $target)")
+                return resp.body?.string().orEmpty()
+            }
         }
+        throw Exception("네이버 서버 주소 이동이 너무 많아요")
     }
 
     private fun resolve(href: String, against: String): String = against.toHttpUrl().resolve(href).toString()
@@ -96,16 +108,28 @@ class CalDav(user: String, password: String) {
     }
 
     fun calendars(): List<NaverCalendar> {
-        val principal = findHref(base, "<d:current-user-principal/>", "current-user-principal") ?: base
-        val home = findHref(principal, "<c:calendar-home-set/>", "calendar-home-set") ?: principal
-        val body = """<?xml version="1.0" encoding="utf-8"?>
-            <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"""
-        return parse(send("PROPFIND", home, "1", body))
-            .filter { it.isCalendar }
-            .map {
-                val url = resolve(it.props["@href"].orEmpty(), home)
-                NaverCalendar(it.props["displayname"]?.trim().takeUnless { n -> n.isNullOrEmpty() } ?: url, url)
+        var lastError: Exception? = null
+        for (start in listOf(base, base + ".well-known/caldav")) {
+            try {
+                val principal = findHref(start, "<d:current-user-principal/>", "current-user-principal") ?: start
+                val home = findHref(principal, "<c:calendar-home-set/>", "calendar-home-set") ?: principal
+                val body = """<?xml version="1.0" encoding="utf-8"?>
+                    <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"""
+                val cals = parse(send("PROPFIND", home, "1", body))
+                    .filter { it.isCalendar }
+                    .map {
+                        val url = resolve(it.props["@href"].orEmpty(), home)
+                        NaverCalendar(it.props["displayname"]?.trim().takeUnless { n -> n.isNullOrEmpty() } ?: url, url)
+                    }
+                if (cals.isNotEmpty()) return cals
+                lastError = Exception("캘린더 목록이 비어 있어요 (home: $home)")
+            } catch (e: NaverAuthException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
             }
+        }
+        throw lastError ?: Exception("네이버 캘린더를 찾지 못했어요")
     }
 
     private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
