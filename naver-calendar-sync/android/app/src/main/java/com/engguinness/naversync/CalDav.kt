@@ -20,8 +20,9 @@ data class NaverCalendar(val name: String, val url: String)
 
 /** 네이버 캘린더 CalDAV 읽기 전용 클라이언트 */
 class CalDav(user: String, password: String) {
+    private val userId = user.trim().substringBefore("@")
     private val base = "https://caldav.calendar.naver.com/"
-    private val auth = Credentials.basic(user, password)
+    private val auth = Credentials.basic(user.trim().substringBefore("@"), password.trim())
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
@@ -107,29 +108,52 @@ class CalDav(user: String, password: String) {
         return href?.let { resolve(it, url) }
     }
 
+    private fun listCalendars(home: String): List<NaverCalendar> {
+        val body = """<?xml version="1.0" encoding="utf-8"?>
+            <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"""
+        val homePath = home.toHttpUrl().encodedPath.trimEnd('/')
+        val responses = parse(send("PROPFIND", home, "1", body))
+        val children = responses.filter {
+            val path = resolve(it.props["@href"].orEmpty(), home).toHttpUrl().encodedPath.trimEnd('/')
+            path != homePath && path.startsWith(homePath)
+        }
+        // 캘린더 표시가 있는 것 우선, 없으면 하위 폴더 전체를 캘린더로 간주
+        val picked = children.filter { it.isCalendar }.ifEmpty { children }
+        return picked.map {
+            val url = resolve(it.props["@href"].orEmpty(), home)
+            NaverCalendar(it.props["displayname"]?.trim().takeUnless { n -> n.isNullOrEmpty() } ?: url, url)
+        }
+    }
+
     fun calendars(): List<NaverCalendar> {
-        var lastError: Exception? = null
-        for (start in listOf(base, base + ".well-known/caldav")) {
+        val tried = mutableListOf<String>()
+        val homes = linkedSetOf<String>()
+        // 1) 표준 방식으로 주소 찾기
+        for (start in listOf(base + "principals/users/$userId/", base)) {
             try {
                 val principal = findHref(start, "<d:current-user-principal/>", "current-user-principal") ?: start
-                val home = findHref(principal, "<c:calendar-home-set/>", "calendar-home-set") ?: principal
-                val body = """<?xml version="1.0" encoding="utf-8"?>
-                    <d:propfind xmlns:d="DAV:"><d:prop><d:displayname/><d:resourcetype/></d:prop></d:propfind>"""
-                val cals = parse(send("PROPFIND", home, "1", body))
-                    .filter { it.isCalendar }
-                    .map {
-                        val url = resolve(it.props["@href"].orEmpty(), home)
-                        NaverCalendar(it.props["displayname"]?.trim().takeUnless { n -> n.isNullOrEmpty() } ?: url, url)
-                    }
-                if (cals.isNotEmpty()) return cals
-                lastError = Exception("캘린더 목록이 비어 있어요 (home: $home)")
+                findHref(principal, "<c:calendar-home-set/>", "calendar-home-set")?.let { homes += it }
             } catch (e: NaverAuthException) {
                 throw e
             } catch (e: Exception) {
-                lastError = e
+                tried += "주소찾기 ${start.removePrefix(base)} → ${e.message}"
             }
         }
-        throw lastError ?: Exception("네이버 캘린더를 찾지 못했어요")
+        // 2) 네이버의 알려진 경로
+        homes += base + "caldav/$userId/calendar/"
+
+        for (home in homes) {
+            try {
+                val cals = listCalendars(home)
+                if (cals.isNotEmpty()) return cals
+                tried += "${home.removePrefix(base)} → 0개"
+            } catch (e: NaverAuthException) {
+                throw e
+            } catch (e: Exception) {
+                tried += "${home.removePrefix(base)} → ${e.message}"
+            }
+        }
+        throw Exception("네이버 캘린더를 찾지 못했어요\n" + tried.joinToString("\n"))
     }
 
     private val stamp = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
