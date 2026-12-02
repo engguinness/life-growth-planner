@@ -1,6 +1,7 @@
 #!/bin/bash
 # Builds the signed APK from app/ (manifest, resources, Java sources) and web/ (the page and its texts).
-# Result: dist/LIFE-GROWTH-Planner-v<versionName>.apk and dist/latest.json (version, file name, app/release-notes.txt)
+# Result: dist/LIFE-GROWTH-Planner-v<versionName>.apk, dist/latest.json (version, file name, app/release-notes.txt)
+#         and docs/index.html (the page for a browser on a computer)
 #
 # Needs
 #   tools/android.jar   Android platform jar (API 34)
@@ -18,13 +19,18 @@ KS=${LG_KEYSTORE:-lifegrowth.jks}
 ALIAS=${LG_KEY_ALIAS:-lg}
 PW=${LG_KEYSTORE_PASS:-$(cat keystore.txt)}
 
-# web/index.tpl.html + web/data.json (daily questions, weekly missions) -> app/assets/index.html
+# web/index.tpl.html + web/data.json (daily questions, weekly missions) -> app/assets/index.html (inside the app)
+# and docs/index.html, the same page for a browser on a computer (GitHub Pages serves the docs folder).
 python3 - <<'PY'
-import json, re
+import json, os, re
 t = open('web/index.tpl.html', encoding='utf-8').read()
 data = json.load(open('web/data.json', encoding='utf-8'))
 ver = re.search(r'android:versionName="([^"]+)"', open('app/AndroidManifest.xml', encoding='utf-8').read()).group(1)
-open('app/assets/index.html', 'w', encoding='utf-8').write(t.replace('__DATA__', json.dumps(data, ensure_ascii=False)).replace('__VER__', ver))
+page = t.replace('__DATA__', json.dumps(data, ensure_ascii=False)).replace('__VER__', ver)
+os.makedirs('docs', exist_ok=True)
+for path in ('app/assets/index.html', 'docs/index.html'):
+    open(path, 'w', encoding='utf-8').write(page)
+open('docs/.nojekyll', 'w').close()
 PY
 VER=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
 

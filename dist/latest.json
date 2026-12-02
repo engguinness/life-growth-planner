@@ -1,6 +1,6 @@
 {
- "versionCode": 6,
- "versionName": "1.5",
- "apk": "LIFE-GROWTH-Planner-v1.5.apk",
- "notes": "구글 캘린더 연결, 앱을 열 때 새 버전 확인"
+ "versionCode": 7,
+ "versionName": "1.6",
+ "apk": "LIFE-GROWTH-Planner-v1.6.apk",
+ "notes": "기기 간 동기화: 휴대전화와 컴퓨터가 같은 기록을 씁니다 (설정 → SYNC)"
 }

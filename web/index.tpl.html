@@ -157,6 +157,11 @@ body.gate #v{padding-bottom:24px}
 .cd{flex:none;width:10px;height:10px;border-radius:50%}
 .al b{min-width:0;overflow-wrap:anywhere}
 .card.upd{border-color:var(--gd);background:var(--cream)}
+.syf{display:flex;flex-direction:column;gap:8px;margin:10px 0 0}
+details.syh{margin:10px 0 0;font-size:12.5px;color:var(--mut);line-height:1.6}
+details.syh summary{cursor:pointer;color:var(--g2);font-weight:700;padding:6px 0}
+details.syh ol{margin:4px 0 0 18px;padding:0}
+details.syh li{margin:0 0 6px}
 </style>
 </head>
 <body>
@@ -200,7 +205,7 @@ var S = load();
 var UI = {tab:'today', n:0, wk:0, sub:'design', brush:'f'};
 var saveT=0;
 function persist(){ var raw=JSON.stringify(S); try{ if(window.Android) Android.save(raw); else localStorage.setItem('lg.v1',raw); }catch(e){} }
-function save(){ clearTimeout(saveT); saveT=setTimeout(persist,350); }
+function save(){ S.mod=Date.now(); clearTimeout(saveT); saveT=setTimeout(persist,350); syLater(); }   // mod: when this device last changed something
 window.flush=function(){ clearTimeout(saveT); persist(); };
 function TOTAL(){ return S.months*35; }
 
@@ -210,9 +215,11 @@ function todayN(){ if(!S.start) return 0; var b=new Date(); b.setHours(0,0,0,0);
 function dateOf(n){ if(!S.start) return ''; var d=parseD(S.start); d.setDate(d.getDate()+n-1); return (d.getMonth()+1)+'월 '+d.getDate()+'일 ('+WD[d.getDay()]+')'; }
 function clampN(n){ return Math.max(1,Math.min(TOTAL(),n)); }
 
-function eday(n){ if(!S.days[n]) S.days[n]={q:'',goals:[0,1,2].map(function(){return{t:'',c:0};}),todos:Array.from({length:8},function(){return{t:'',star:0,st:0,time:'',est:'',act:''};}),if1:'',if2:'',strip:new Array(37).join(' '),focus:0,cut1:'',cut2:'',ctl:0,thief:[],diary:['','','','',''],again:0,change:'',first:'',ftime:'',wake:'',bed:'',sup:0,face:0}; return S.days[n]; }
-function eweek(k){ if(!S.weeks[k]) S.weeks[k]={dump:Array.from({length:12},function(){return{t:'',m:0};}),acts:[0,1,2].map(function(){return{t:'',n:'',when:''};}),imp:[0,1].map(function(){return{t:'',c:0,when:''};}),budget:['','','',''],map:Array.from({length:6},function(){return{t:'',fix:''};}),rvt:'',rvp:'',if1:'',if2:'',block:'',btime:'',renew:['','','',''],
-  today:[0,1,2,3].map(function(){return{t:'',c:0};}),recall:['','','','',''],goals:[0,1,2].map(function(){return{act:'',plan:'',res:'',prog:0,lv:0};}),mission:0,thief:'',counter:'',cut:'',bundle:'',fix:'',leave:'',begin:'',again:0}; return S.weeks[k]; }
+function dayBlank(){ return {q:'',goals:[0,1,2].map(function(){return{t:'',c:0};}),todos:Array.from({length:8},function(){return{t:'',star:0,st:0,time:'',est:'',act:''};}),if1:'',if2:'',strip:new Array(37).join(' '),focus:0,cut1:'',cut2:'',ctl:0,thief:[],diary:['','','','',''],again:0,change:'',first:'',ftime:'',wake:'',bed:'',sup:0,face:0}; }
+function eday(n){ if(!S.days[n]) S.days[n]=dayBlank(); return S.days[n]; }
+function weekBlank(){ return {dump:Array.from({length:12},function(){return{t:'',m:0};}),acts:[0,1,2].map(function(){return{t:'',n:'',when:''};}),imp:[0,1].map(function(){return{t:'',c:0,when:''};}),budget:['','','',''],map:Array.from({length:6},function(){return{t:'',fix:''};}),rvt:'',rvp:'',if1:'',if2:'',block:'',btime:'',renew:['','','',''],
+  today:[0,1,2,3].map(function(){return{t:'',c:0};}),recall:['','','','',''],goals:[0,1,2].map(function(){return{act:'',plan:'',res:'',prog:0,lv:0};}),mission:0,thief:'',counter:'',cut:'',bundle:'',fix:'',leave:'',begin:'',again:0}; }
+function eweek(k){ if(!S.weeks[k]) S.weeks[k]=weekBlank(); return S.weeks[k]; }
 function eboard(){ if(!S.board) S.board={goals:[0,1,2].map(function(){return{t:'',why:'',act:'',n:''};}),star:'',mult:'',ifs:[0,1,2].map(function(){return{a:'',b:''};}),kinds:['','','',''],target:['','','','']}; return S.board; }
 function getp(p){ var o=S, ks=p.split('.'); for(var i=0;i<ks.length;i++){ if(o==null) return ''; o=o[ks[i]]; } return o==null?'':o; }
 function setp(p,v){ var ks=p.split('.'), o=S; for(var i=0;i<ks.length-1;i++) o=o[ks[i]]; o[ks[ks.length-1]]=v; save(); }
@@ -251,7 +258,7 @@ function vGate(){
   if(first) h+=card('START','시작하는 날이 DAY 1입니다',row('시작일','<input class="in tm" style="width:160px" type="date" id="st" value="'+iso(new Date())+'">')+
     '<p class="note">'+TOTAL()+'일, '+(S.months*5)+'주입니다. 엿새를 쓰고 7일째에 돌아보고 다음 주를 설계합니다. 시작일은 설정에서 바꿀 수 있습니다.</p>');
   return h+'<p class="gmsg" id="gmsg"></p><button class="btn fill wide'+(done<3?' off':'')+'" data-a="start" id="gbtn">'+gateBtn()+'</button>'+
-    (first?'<button class="lk" style="display:block;margin:16px auto 0;padding:8px" data-a="import">쓰던 기록이 있으면 · 백업 파일에서 불러오기</button>':'');   // a restored backup still needs its three goals to get in
+    (first?'<button class="lk" style="display:block;margin:16px auto 0;padding:8px" data-a="import">쓰던 기록이 있으면 · 백업 파일에서 불러오기</button>'+syGate():'');   // a restored backup still needs its three goals to get in
 }
 // Keeps the gate's counters and button in step while typing, without redrawing (the keyboard stays up).
 function gateSync(){
@@ -362,6 +369,217 @@ function calSet(){
   return card('CALENDAR',T,row('상태','<span class="st">연결됨</span>')+
     (rows||'<p class="note">이 휴대전화에 캘린더가 없습니다. 휴대전화 설정의 계정에서 구글 계정을 추가하고 캘린더 동기화를 켜 주세요.</p>')+
     '<p class="note">보고 싶은 캘린더만 켜 두세요. 구글 캘린더에 있는 일정이 안 보이면 휴대전화 설정의 계정에서 구글 계정의 캘린더 동기화가 켜져 있는지 확인해 주세요.</p><button class="btn wide" data-a="caloff">연결 끄기</button>');
+}
+// ---- sync between devices -------------------------------------------------------------------------------------------
+// A private GitHub repository holds one file with the records. Every device (the phone app, this same page in a browser
+// on a computer) reads that file, merges it with what it has, and writes the result back. Which repository and which
+// token are kept on the device only (localStorage), never in the records or in a backup file.
+//   lg.sync  repository, token, switches      lg.base  the records as they were when this device last agreed with the file
+//   lg.undo  this device's records before the last merge that changed them (one step back, for recovery by hand)
+// The file carries a running number (rev) that goes up with every upload; each device remembers the number it last agreed with.
+var SYAPI=window.LG_API||'https://api.github.com', SYFILE='planner.json';
+var SYC=(function(){ var c={}; try{ c=JSON.parse(localStorage.getItem('lg.sync')||'{}')||{}; }catch(e){}
+  return {repo:String(c.repo||''),token:String(c.token||''),on:c.on?1:0,at:+c.at||0,rev:+c.rev||0,wipe:c.wipe?1:0,prefer:String(c.prefer||''),dev:String(c.dev||((window.Android?'phone-':'web-')+Math.random().toString(36).slice(2,6)))}; })();
+var SYS={busy:0,again:0,st:'',msg:'',timer:0,ask:0,paused:0};
+function syCfgSave(){ try{ localStorage.setItem('lg.sync',JSON.stringify(SYC)); }catch(e){} }
+function syOn(){ return !!(SYC.on&&SYC.repo&&SYC.token); }
+function syBase(){ try{ var t=localStorage.getItem('lg.base'); return t?JSON.parse(t):undefined; }catch(e){ return undefined; } }
+function syB64e(str){ var b=new TextEncoder().encode(str), o='', i; for(i=0;i<b.length;i+=0x8000) o+=String.fromCharCode.apply(null,b.subarray(i,i+0x8000)); return btoa(o); }
+function syB64d(str){ var t=atob(String(str).replace(/\s+/g,'')), b=new Uint8Array(t.length), i; for(i=0;i<t.length;i++) b[i]=t.charCodeAt(i); return new TextDecoder('utf-8').decode(b); }
+// What is shared: the records. Not shared: alarms, the calendar link, update settings (they belong to one device).
+function syDoc(){ return {start:S.start||'',months:S.months,days:S.days,weeks:S.weeks,board:S.board}; }
+function syShape(d){ d=d&&typeof d==='object'?d:{}; var ok=function(x){ return x&&typeof x==='object'&&!Array.isArray(x); };
+  return {start:typeof d.start==='string'?d.start:'',months:+d.months>0?+d.months:S.months,days:ok(d.days)?d.days:{},weeks:ok(d.weeks)?d.weeks:{},board:ok(d.board)?d.board:null}; }
+function syBlank(d){ return !d||(!d.start&&syEmpty(d.days)&&syEmpty(d.weeks)&&syEmpty(d.board)); }
+// "Empty" is anything a page shows as not filled in. An empty field and a missing one are the same thing here, so a blank
+// record that a device made by merely opening a day never counts as a change, and never wins over a filled one.
+function syEmpty(v){
+  if(v==null||v===''||v===0||v===false) return true;
+  if(typeof v==='string') return v.trim()==='';
+  if(typeof v!=='object') return false;
+  if(Array.isArray(v)){ for(var i=0;i<v.length;i++) if(!syEmpty(v[i])) return false; return true; }
+  for(var k in v) if(!syEmpty(v[k])) return false;
+  return true;
+}
+function sySame(a,b){
+  if(syEmpty(a)&&syEmpty(b)) return true;
+  var ta=typeof a, tb=typeof b;
+  if(a===null||b===null||ta!=='object'||tb!=='object') return ta!=='object'&&tb!=='object'&&String(a)===String(b);   // "5" typed into a field and 5 are the same
+  if(Array.isArray(a)!==Array.isArray(b)) return false;
+  var k;
+  if(Array.isArray(a)){ for(k=Math.max(a.length,b.length)-1;k>=0;k--) if(!sySame(a[k],b[k])) return false; return true; }
+  for(k in a) if(!sySame(a[k],b[k])) return false;
+  for(k in b) if(!(k in a)&&!syEmpty(b[k])) return false;
+  return true;
+}
+// Three-way merge. base = what both sides had when they last agreed (undefined on a first link), loc = this device, rem = the file.
+// A part only one side changed is taken from that side, down to single fields and single list items.
+// A field both sides changed differently is a conflict: ctx.local says whose version stays, ctx.n counts them.
+function syMerge(base,loc,rem,ctx,key){
+  if(sySame(loc,rem)) return loc!==undefined?loc:rem;
+  if(sySame(loc,base)) return rem;
+  if(sySame(rem,base)) return loc;
+  var lo=loc!==null&&typeof loc==='object', ro=rem!==null&&typeof rem==='object', arr=Array.isArray(loc);
+  if(lo&&ro&&arr===Array.isArray(rem)){
+    var bo=base!==null&&typeof base==='object'&&Array.isArray(base)===arr?base:(arr?[]:{});
+    if(!arr){ var out={}, ks={}, k, v; for(k in loc) ks[k]=1; for(k in rem) ks[k]=1;
+      for(k in ks){ v=syMerge(bo[k],loc[k],rem[k],ctx,k); if(v!==undefined) out[k]=v; } return out; }
+    if(loc.length===rem.length) return loc.map(function(x,i){ return syMerge(bo[i],x,rem[i],ctx,key); });
+  }
+  if(key==='strip'&&typeof loc==='string'&&typeof rem==='string'){       // the time strip: half-hours painted on different devices all stay
+    var b=typeof base==='string'?base:'', o='';
+    for(var i=0;i<36;i++){ var l=loc.charAt(i)||' ', r=rem.charAt(i)||' ', c=b.charAt(i)||' ';
+      if(l===r||r===c) o+=l; else if(l===c) o+=r; else { o+=ctx.local?l:r; ctx.n++; } }
+    return o;
+  }
+  ctx.n++;
+  return ctx.local?loc:rem;
+}
+// A record from the file may lack fields (an older or newer version of the app wrote it): fill them in so every page can draw it.
+function syFill(o,t){
+  if(o===null||typeof o!=='object'||Array.isArray(o)!==Array.isArray(t)) return t;
+  if(Array.isArray(t)){ for(var i=0;i<t.length;i++){ if(o[i]==null) o[i]=t[i]; else if(t[i]!==null&&typeof t[i]==='object') o[i]=syFill(o[i],t[i]); } return o; }
+  for(var k in t){ if(o[k]==null) o[k]=t[k]; else if(t[k]!==null&&typeof t[k]==='object') o[k]=syFill(o[k],t[k]); }
+  return o;
+}
+function syApply(d){
+  try{ localStorage.setItem('lg.undo',JSON.stringify({at:Date.now(),doc:syDoc()})); }catch(e){}
+  var st=S.start, mo=S.months, k;
+  S.start=d.start; S.months=d.months; S.days=d.days; S.weeks=d.weeks; S.board=d.board;
+  for(k in S.days) S.days[k]=syFill(S.days[k],dayBlank());
+  for(k in S.weeks) S.weeks[k]=syFill(S.weeks[k],weekBlank());
+  norm(S); clearTimeout(saveT); persist();
+  if(S.start!==st||S.months!==mo) pushAlarms();
+}
+function syFail(kind,msg){ var e=new Error(msg||kind); e.kind=kind; return e; }
+async function syCheck(r){                                             // a refusal from GitHub, as a reason the settings can show
+  if(r.ok) return r;
+  var m=''; try{ m=String((await r.json()).message||''); }catch(e){}
+  if(r.status===401) throw syFail('auth','토큰이 틀렸거나 기한이 지났습니다. 새 토큰을 만들어 다시 연결해 주세요.');
+  if(r.status===403&&/rate limit/i.test(m)) throw syFail('wait','요청이 너무 많았습니다. 잠시 뒤 다시 맞춥니다.');
+  if(r.status===403) throw syFail('auth','토큰에 이 저장소의 Contents 쓰기 권한이 없습니다.');
+  if(r.status===404) throw syFail('nf','저장소를 찾지 못했습니다. 이름과, 토큰을 만들 때 고른 저장소를 확인해 주세요.');
+  throw syFail('err','깃허브가 '+r.status+'로 답했습니다. '+m.slice(0,80));
+}
+function syReq(method,path,body,accept){
+  var h={'Accept':accept||'application/vnd.github+json','Authorization':'Bearer '+SYC.token}; if(body) h['Content-Type']='application/json';
+  return fetch(SYAPI+path,{method:method,headers:h,body:body?JSON.stringify(body):undefined,cache:'no-store'}).catch(function(){ throw syFail('off','인터넷에 연결되지 않았습니다. 연결되면 다시 맞춥니다.'); });
+}
+async function syGet(){
+  var p='/repos/'+SYC.repo+'/contents/'+SYFILE, r=await syReq('GET',p);
+  if(r.status===404) return {doc:null,mod:0,rev:0,sha:''};             // the repository is there (checked when linking) but the file is not: first upload
+  await syCheck(r);
+  var j=await r.json(), text=j&&j.encoding==='base64'&&j.content?syB64d(j.content):'';
+  if(!text){ var r2=await syReq('GET',p,null,'application/vnd.github.raw+json'); await syCheck(r2); text=await r2.text(); }   // a file over 1 MB comes without its content
+  var o=null; try{ o=JSON.parse(text); }catch(e){}
+  if(!o||o.app!=='life-growth-planner'||!o.doc||typeof o.doc!=='object') throw syFail('bad','저장소의 '+SYFILE+' 파일이 이 앱의 기록이 아닙니다.');
+  return {doc:syShape(o.doc),mod:+o.mod||0,rev:+o.rev||0,sha:String(j&&j.sha||'')};
+}
+async function syPut(raw,sha){
+  var body={message:'sync '+SYC.dev+' '+new Date().toISOString(),content:syB64e(raw)}; if(sha) body.sha=sha;
+  var r=await syReq('PUT','/repos/'+SYC.repo+'/contents/'+SYFILE,body);
+  if(r.status===409||r.status===422){ var m=''; try{ m=String((await r.json()).message||''); }catch(e){}
+    if(/empty/i.test(m)) throw syFail('nf','저장소가 비어 있습니다. 깃허브에서 README 파일을 하나 추가한 뒤 다시 맞춰 주세요.');
+    throw syFail('stale'); }                                               // another device wrote in between: read again, merge again
+  await syCheck(r);
+}
+// One round: read the file, merge, show what came in, write back what went out.
+async function sySync(){
+  if(!syOn()) return;
+  if(SYS.busy){ SYS.again=1; return; }
+  SYS.busy=1; clearTimeout(SYS.timer); sySt('run','');
+  var applied=false, done=false;
+  try{
+    for(var i=0;i<4&&!done;i++){
+      var r=await syGet();
+      clearTimeout(saveT); persist();                                    // from here to the upload nothing waits: S is exactly what is on the screen
+      var base=syBase(), loc=JSON.parse(JSON.stringify(syDoc()));
+      if(base&&syBlank(loc)&&!syBlank(base)&&!SYC.wipe) base=undefined;  // the records here are gone although "erase everything" was not pressed: take the file, do not empty it
+      var stale=!!r.doc&&r.rev<SYC.rev;                                  // an answer older than what this device already merged (GitHub can lag for a moment after a write): never merge it in
+      var ctx={n:0,local:r.doc?(+S.mod||0)>=r.mod:true};                 // a field changed on both sides: the device that changed something last keeps its version
+      if(!base&&SYC.prefer) ctx.local=SYC.prefer==='local';              // first link, and the user was asked
+      var merged=r.doc&&!stale?syShape(syMerge(base,loc,r.doc,ctx)):loc, rev=Math.max(r.rev,SYC.rev)+1;
+      var raw=JSON.stringify({app:'life-growth-planner',fmt:1,rev:rev,mod:Math.max(+S.mod||0,r.mod||0),dev:SYC.dev,doc:merged}), braw=JSON.stringify(merged);
+      if(r.doc&&!stale&&!sySame(merged,loc)){ syApply(merged); applied=true; }
+      if(!r.doc||(stale?!sySame(loc,base):!sySame(merged,r.doc))){
+        try{ await syPut(raw,r.sha); SYC.rev=rev; }catch(e){ if(e&&e.kind==='stale') continue; throw e; }
+      } else if(!stale) SYC.rev=r.rev;
+      try{ localStorage.setItem('lg.base',braw); }catch(e){}
+      SYC.at=Date.now(); SYC.wipe=0; SYC.prefer=''; syCfgSave(); done=true;
+    }
+    if(done) sySt('ok',''); else sySt('err','다른 기기와 계속 겹쳤습니다. 잠시 뒤 다시 맞춥니다.');
+  }catch(e){ sySt(e&&e.kind||'err',e&&e.kind?e.message:'맞추지 못했습니다. '+String(e&&e.message||e).slice(0,80)); }
+  SYS.busy=0;
+  if(applied) syShow();
+  if(SYS.again){ SYS.again=0; syLater(3000); }
+}
+function syLater(ms){ if(typeof SYC==='undefined'||!syOn()) return; clearTimeout(SYS.timer); SYS.timer=setTimeout(sySync,ms||20000); }
+function syStart(){ setInterval(function(){ if(!document.hidden&&!SYS.paused) sySync(); },60000); sySync(); }
+// What came in from another device is drawn when nothing is being typed or painted; otherwise right after.
+function syShow(){
+  if(paintV!==null||/^(INPUT|TEXTAREA)$/.test((document.activeElement||{}).tagName||'')){ UI.syRedraw=1; return; }
+  UI.syRedraw=0; render(true);
+}
+function syStHTML(){
+  var t=SYC.at?new Date(SYC.at):null, when=t?(t.getMonth()+1)+'월 '+t.getDate()+'일 '+hm(SYC.at):'';
+  if(SYS.st==='run') return '<span class="hint">맞추는 중…</span>';
+  if(SYS.st&&SYS.st!=='ok') return '<span class="st no">멈춤</span><span class="hint">'+esc(SYS.msg)+'</span>';
+  return '<span class="st">연결됨</span>'+(when?'<span class="hint">마지막 '+when+'</span>':'');
+}
+function sySt(st,msg){
+  SYS.st=st; SYS.msg=msg||'';
+  var el=document.getElementById('syst'); if(el) el.innerHTML=syStHTML();
+  var b=document.getElementById('sybar'); if(b&&!syBar()) b.outerHTML='';
+}
+// Shown above every page while the link needs the user: a wrong or expired token, a repository that is gone or public.
+function syBar(){
+  if(!syOn()||['auth','nf','pub','bad'].indexOf(SYS.st)<0) return '';
+  return '<section class="card upd" id="sybar"><h2><b>SYNC</b>동기화가 멈췄습니다'+(UI.tab==='set'?'':'<button class="lk" data-a="tab" data-v="set">설정 열기 ›</button>')+'</h2><p class="note">'+esc(SYS.msg)+'</p></section>';
+}
+function syFormMsg(){ var m=document.getElementById('symsg'), b=document.querySelector('[data-a=syon]'); if(m) m.textContent=SYS.st==='run'?'':SYS.msg; if(b) b.textContent=SYS.st==='run'?'확인하는 중…':'연결하기'; }
+function syForm(){
+  return '<div class="syf"><input class="in" id="syrepo" placeholder="깃허브아이디/저장소이름" value="'+esc(UI.syRepo!=null?UI.syRepo:SYC.repo)+'" autocapitalize="off" autocomplete="off" spellcheck="false">'+
+    '<input class="in" id="sytok" type="password" placeholder="토큰 (github_pat_ 로 시작)" value="'+esc(UI.syTok||'')+'" autocomplete="off"></div>'+
+    '<p class="gmsg" id="symsg">'+esc(SYS.st&&SYS.st!=='ok'&&SYS.st!=='run'?SYS.msg:'')+'</p>'+
+    '<button class="btn fill wide" data-a="syon">'+(SYS.st==='run'?'확인하는 중…':'연결하기')+'</button>'+
+    '<details class="syh"><summary>준비 방법 · 처음 한 번, 5분</summary><ol>'+
+    '<li>깃허브에서 <b>비공개(Private)</b> 저장소를 하나 만듭니다. 이름 예: life-growth-data · Add a README file에 체크해 둡니다.</li>'+
+    '<li>github.com/settings/personal-access-tokens/new 에서 토큰을 만듭니다. Repository access는 <b>Only select repositories</b>로 그 저장소 하나만 고르고, Permissions에서 <b>Contents</b>를 <b>Read and write</b>로 둡니다.</li>'+
+    '<li>만들어진 토큰(github_pat_…)을 복사해 위 칸에 붙여 넣습니다. 다른 기기에도 같은 저장소 이름과 같은 토큰을 넣으면 같은 기록을 씁니다.</li></ol></details>';
+}
+function sySet(){
+  var T='기기 간 동기화';
+  if(SYS.ask) return card('SYNC',T,'<p class="note">이 기기와 저장소에 서로 다른 내용이 '+SYS.ask+'곳 있습니다. 그 자리에 어느 쪽을 남길지 골라 주세요. 한쪽에만 있는 기록은 그대로 합쳐집니다.</p>'+
+    '<div class="cbl l"><button class="btn fill" data-a="sypick" data-v="remote">저장소 기록 남기기</button><button class="btn" data-a="sypick" data-v="local">이 기기 기록 남기기</button></div><button class="lk" data-a="syoff" style="padding:8px 0">취소</button>');
+  if(!syOn()) return card('SYNC',T,'<p class="note">휴대전화와 컴퓨터가 같은 기록을 씁니다. 기록은 내 깃허브 <b>비공개</b> 저장소의 '+SYFILE+' 파일에 저장되고, 토큰은 이 기기에만 저장됩니다.</p>'+syForm());
+  return card('SYNC',T,row('상태','<span id="syst" style="display:contents">'+syStHTML()+'</span>')+row('저장소','<span class="hint" style="font-size:13px">'+esc(SYC.repo)+'</span>')+
+    '<button class="btn wide" data-a="synow">지금 맞추기</button><button class="btn wide" data-a="syoff" style="margin-top:8px">연결 끊기</button>'+
+    '<p class="note">고친 내용은 20초쯤 뒤에, 그리고 앱을 열 때마다 다른 기기와 맞춥니다. 같은 칸을 두 기기에서 따로 고치면 나중에 고친 쪽이 남습니다.</p>');
+}
+// On the very first page: a way in for a device whose records already live on another device.
+function syGate(){
+  if(!UI.gsync&&!syOn()&&!SYS.ask) return '<button class="lk" style="display:block;margin:6px auto 0;padding:8px" data-a="sygate">다른 기기에서 쓰고 있으면 · 동기화로 불러오기</button>';
+  return '<div style="margin-top:12px">'+sySet()+'</div>';
+}
+// Links this device: checks the repository and the token, looks at what is already there, then starts syncing.
+async function syConnect(){
+  if(SYS.busy) return;
+  var repo=String(UI.syRepo!=null?UI.syRepo:SYC.repo).trim().replace(/^https?:\/\/github\.com\//i,'').replace(/\.git$/i,'').replace(/\/+$/,''), tok=String(UI.syTok||'').trim();
+  if(!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)){ sySt('form','저장소는 아이디/저장소이름 꼴로 적어 주세요.'); syFormMsg(); return; }
+  if(tok.length<20||/\s/.test(tok)){ sySt('form','토큰을 붙여 넣어 주세요.'); syFormMsg(); return; }
+  SYC.repo=repo; SYC.token=tok; SYC.on=0; SYC.rev=0; SYS.busy=1; sySt('run',''); syFormMsg();
+  try{
+    var r=await syReq('GET','/repos/'+repo); await syCheck(r); var j=await r.json();
+    if(!j||j.private!==true) throw syFail('pub','이 저장소는 공개 상태입니다. 기록이 누구에게나 보이게 되므로 비공개 저장소만 쓸 수 있습니다.');
+    if(j.permissions&&j.permissions.push===false) throw syFail('auth','토큰에 이 저장소의 Contents 쓰기 권한이 없습니다.');
+    var g=await syGet(), loc=JSON.parse(JSON.stringify(syDoc())), ctx={n:0,local:false};
+    try{ localStorage.removeItem('lg.base'); }catch(e){}                   // a new link starts without a remembered common state
+    if(g.doc&&!syBlank(loc)) syMerge(undefined,loc,g.doc,ctx);
+    SYS.busy=0; SYS.st=''; SYS.msg='';
+    if(ctx.n>0){ SYS.ask=ctx.n; render(true); return; }                    // both sides have something different in the same place: ask before touching either
+    SYC.on=1; SYC.prefer=''; UI.syTok=''; syCfgSave(); render(true);
+    return sySync();
+  }catch(e){ SYS.busy=0; SYC.token=''; sySt(e&&e.kind||'err',e&&e.kind?e.message:'연결하지 못했습니다. '+String(e&&e.message||e).slice(0,80)); syFormMsg(); }
 }
 // ---- new versions (builds installed from a file): the app asks the repository, the page offers what it found ----
 function hasUpd(){ return !!(window.Android&&Android.updState); }
@@ -515,7 +733,7 @@ function vSet(){
       row('알림 권한', st==='web'?'<span class="hint">앱에서만 동작합니다</span>':(st==='granted'?'<span class="st">켜짐</span>':'<span class="st no">꺼짐</span><button class="btn sm" data-a="asknotif">권한 켜기</button>'))+
       (window.Android?row('정시 알림', ex?'<span class="st">가능</span>':'<span class="st no">몇 분 늦을 수 있음</span>'):'')+
       '<button class="btn wide" data-a="testnotif">테스트 알림 보내기</button><p class="note">알림이 오지 않으면 휴대전화 설정의 배터리 항목에서 이 앱을 ‘제한 없음’으로 바꿔 주세요.</p>')+
-    calSet()+card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
+    calSet()+sySet()+card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
     card('BACKUP','백업','<button class="btn wide" data-a="export">파일로 내보내기</button><button class="btn wide" data-a="import">파일에서 불러오기</button><p class="note">기록은 이 휴대전화 안에만 저장됩니다. 앱을 지우거나 기기를 바꾸기 전에 내보내 두세요.</p>')+
     updSet()+card('RESET','전부 지우기','<button class="btn wide" style="border-color:#b3261e;color:#b3261e" data-a="reset">모든 기록 지우기</button>')+
     '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 __VER__</p>';
@@ -524,7 +742,7 @@ function render(keep){
   var y=window.scrollY, html='', gate=needGoals(), nav=document.getElementById('nav');
   try{ html = gate?vGate():UI.tab==='today'?vToday():UI.tab==='week'?vWeek():UI.tab==='board'?vBoard():UI.tab==='map'?vMap():vSet(); }
   catch(e){ html='<section class="card"><h2><b>ERROR</b></h2><p class="note">'+esc(e&&e.stack||e)+'</p></section>'; }
-  var ub=''; try{ ub=updBar(); }catch(e){}
+  var ub=''; try{ ub=updBar()+syBar(); }catch(e){}
   document.getElementById('v').innerHTML=ub+html;
   nav.style.display=gate?'none':'';                       // no tabs until the goals are in: there is nowhere else to go
   nav.innerHTML=gate?'':TABS.map(function(t){return '<button data-a="tab" data-v="'+t[0]+'" class="'+(UI.tab===t[0]?'on':'')+'"><i></i>'+t[1]+'</button>';}).join('');
@@ -590,12 +808,20 @@ var ACT={
   updskip:function(el,p,v){ S.upd.skip=+v; save(); var b=document.getElementById('updbar'); if(b) b.outerHTML=''; },
   updauto:function(el){ S.upd.auto=S.upd.auto?0:1; save(); el.className='tg '+(S.upd.auto?'on':''); },
   updnow:function(el){ if(!hasUpd()||UI.updAsk===1) return; UI.updAsk=1; if(el) el.textContent='확인하는 중…'; Android.updCheck(true); },
-  reset:function(){ if(confirm('모든 기록을 지웁니다. 되돌릴 수 없습니다.')){ S=fresh(); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); } }
+  sygate:function(){ UI.gsync=1; render(true); var e=document.getElementById('syrepo'); if(e&&e.scrollIntoView) e.scrollIntoView({block:'center'}); },
+  syon:function(){ syConnect(); },
+  sypick:function(el,p,v){ SYC.prefer=v; SYC.on=1; SYS.ask=0; UI.syTok=''; syCfgSave(); render(true); sySync(); },
+  synow:function(){ sySync(); },
+  syoff:function(){ SYC.on=0; SYC.token=''; SYC.prefer=''; SYC.wipe=0; SYC.rev=0; SYS.ask=0; SYS.st=''; SYS.msg=''; UI.syTok=''; clearTimeout(SYS.timer); try{ localStorage.removeItem('lg.base'); }catch(e){} syCfgSave(); render(true); },
+  reset:function(){ if(confirm(syOn()?'모든 기록을 지웁니다. 동기화가 켜져 있어 다른 기기의 기록도 함께 지워집니다. 되돌릴 수 없습니다.':'모든 기록을 지웁니다. 되돌릴 수 없습니다.')){
+    S=fresh(); S.mod=Date.now(); if(syOn()){ SYC.wipe=1; syCfgSave(); }                     // wipe: this emptiness is meant, so it may empty the file too
+    window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); sySync(); } }
 };
-window.onImport=function(text){ try{ var s=JSON.parse(text); if(!s||typeof s!=='object'||!s.days) throw 0; if(!confirm('불러온 파일로 지금 기록을 바꿉니다.')) return; var o=fresh(); for(var k in s) o[k]=s[k]; S=norm(o); window.flush(); pushAlarms(); UI.tab='today'; UI.n=0; render(); askOnce(); }catch(e){ alert('이 앱의 백업 파일이 아닙니다.'); } };
+window.onImport=function(text){ try{ var s=JSON.parse(text); if(!s||typeof s!=='object'||!s.days) throw 0; if(!confirm('불러온 파일로 지금 기록을 바꿉니다.')) return; var o=fresh(); for(var k in s) o[k]=s[k]; S=norm(o); S.mod=Date.now(); window.flush(); syLater(1000); pushAlarms(); UI.tab='today'; UI.n=0; render(); askOnce(); }catch(e){ alert('이 앱의 백업 파일이 아닙니다.'); } };
 window.onExported=function(ok){ alert(ok?'저장했습니다.':'저장하지 못했습니다.'); };
 window.onNotif=function(){ if(UI.tab==='set') render(true); };
-window.onCal=calSync; window.onResume=function(){ calSync(); updAuto(); };
+window.onCal=calSync; window.onResume=function(){ SYS.paused=0; calSync(); updAuto(); sySync(); };
+window.onPause=function(){ SYS.paused=1; sySync(); };              // leaving the app: send what was just written
 window.onUpdate=function(){ if(UI.updAsk===1) UI.updAsk=2; updPaint(); };
 window.onUpdFail=function(){ alert('브라우저를 열지 못했습니다.'); };
 window.onCalFail=function(){ alert('캘린더 앱을 열지 못했습니다.'); };
@@ -603,7 +829,7 @@ window.goToday=function(){ UI.tab='today'; UI.n=0; render(); };
 window.onBack=function(){ if(needGoals()) return false; if(UI.tab!=='today'){ UI.tab='today'; UI.n=0; render(); return true; } return false; };
 
 document.addEventListener('click',function(e){ var el=e.target.closest('[data-a]'); if(!el) return; var f=ACT[el.dataset.a]; if(f) f(el,el.dataset.p,el.dataset.v); });
-document.addEventListener('input',function(e){ var t=e.target; if(t.dataset.p==null) return; var v=t.value;
+document.addEventListener('input',function(e){ var t=e.target; if(t.id==='syrepo') UI.syRepo=t.value; if(t.id==='sytok') UI.syTok=t.value; if(t.dataset.p==null) return; var v=t.value;
   if(t.tagName==='TEXTAREA'){ if(/[\r\n]/.test(v)){ v=v.replace(/\s*[\r\n]+\s*/g,' '); t.value=v; } grow(t); }   // a goal is one sentence: line breaks become spaces
   setp(t.dataset.p,v); if(document.getElementById('gbtn')) gateSync(); });
 document.addEventListener('keydown',function(e){ var t=e.target; if(e.key!=='Enter'||t.tagName!=='TEXTAREA') return;
@@ -620,7 +846,8 @@ document.addEventListener('pointermove',function(e){ if(paintV===null) return; v
 function endPaint(){ if(paintV===null) return; paintV=null; var el=document.getElementById('sums'); if(el) el.outerHTML=sumsHTML(eday(UI.n)); }
 document.addEventListener('pointerup',endPaint); document.addEventListener('pointercancel',endPaint);
 window.addEventListener('pagehide',function(){ window.flush(); });
-document.addEventListener('visibilitychange',function(){ if(document.hidden) window.flush(); });
+document.addEventListener('visibilitychange',function(){ if(document.hidden) window.flush(); if(!window.Android) sySync(); });   // a browser tab: send when it is left, fetch when it is back
+document.addEventListener('focusout',function(){ if(UI.syRedraw) setTimeout(function(){ if(UI.syRedraw) syShow(); },80); });
 
 function demo(){
   var d=new Date(); d.setDate(d.getDate()-9); S=fresh(); S.start=iso(d);
@@ -628,6 +855,115 @@ function demo(){
   var W=eweek(2); W.map[2].t='제안서 초안 끝내기'; W.acts[0]={t:'문의 고객 통화',n:'5',when:'오후 2시'};
   for(var n=8;n<=10;n++){ var D=eday(n); D.todos[0]={t:'제안서 초안 끝내기',star:1,st:1,time:'09:30',est:'60',act:'85'}; D.todos[1]={t:'문의 고객 5명 통화',star:1,st:1,time:'14:00',est:'40',act:'45'}; D.todos[2]={t:'세금계산서 발행',star:0,st:1,time:'',est:'',act:''};
     D.strip=(' dd'+'hh'+'dd'+'fffff'+'dd'+'xx'+'ffffff'+'ddddd'+'xx'+'d'+'hh'+'ddd'+'      ').slice(0,36); D.focus=5; D.ctl=4; D.diary[0]='미루던 제안서를 아침에 끝냈다'; D.q='오후 미팅에서 만날 고객'; D.goals[0].c=1; if(n!==9) D.goals[2].c=1; }
+}
+// The sync part of the self-test: merging, then this page as one device against a stand-in for the repository,
+// with a second device played by writing to that stand-in directly.
+async function syTests(out){
+  var realFetch=window.fetch, realConfirm=window.confirm, asked=[], J=JSON.stringify;
+  var $=function(i){ return document.getElementById(i); }, vt=function(){ return $('v').textContent; }, tick=function(){ return new Promise(function(r){ setTimeout(r,0); }); };
+  var GH={file:null,n:0,puts:0,priv:true,tok:'github_pat_goodgoodgoodgoodgoodgood',net:false,hook:null,past:null};
+  function res(status,obj){ return Promise.resolve({status:status,ok:status>=200&&status<300,json:function(){ return Promise.resolve(obj); },text:function(){ return Promise.resolve(typeof obj==='string'?obj:JSON.stringify(obj)); }}); }
+  window.fetch=function(url,opt){ opt=opt||{}; var h=opt.headers||{}, m=opt.method||'GET', path=String(url).replace(SYAPI,'');
+    if(GH.net) return Promise.reject(new TypeError('Failed to fetch'));
+    if(h.Authorization!=='Bearer '+GH.tok) return res(401,{message:'Bad credentials'});
+    if(path==='/repos/me/data') return res(200,{private:GH.priv,permissions:{push:true}});
+    if(path==='/repos/me/data/contents/'+SYFILE){
+      if(m==='GET'){ if(GH.past){ var old=GH.past; GH.past=null; return res(200,{encoding:'base64',content:syB64e(old[0]),sha:'s'+old[1]}); }      // once: an answer from the past
+        return GH.file===null?res(404,{message:'Not Found'}):res(200,{encoding:'base64',content:syB64e(GH.file).replace(/(.{60})/g,'$1\n'),sha:'s'+GH.n}); }
+      if(m==='PUT'){ if(GH.hook){ var f=GH.hook; GH.hook=null; f(); } var b=JSON.parse(opt.body);
+        if(GH.file!==null&&b.sha!=='s'+GH.n) return res(409,{message:'is at s'+GH.n+' but expected '+b.sha});
+        if(GH.file===null&&b.sha) return res(422,{message:'sha given for a new file'});
+        GH.file=syB64d(b.content); GH.n++; GH.puts++; return res(GH.puts===1?201:200,{content:{sha:'s'+GH.n}}); } }
+    return res(404,{message:'Not Found'}); };
+  window.confirm=function(m){ asked.push(m); return true; };
+  var hub=function(){ return JSON.parse(GH.file); }, other=function(fn,mod){ var o=hub(); fn(o.doc); o.mod=mod||Date.now()+5000; o.rev=(o.rev||0)+1; o.dev='other'; GH.file=JSON.stringify(o); GH.n++; };
+  var forget=function(){ ['lg.sync','lg.base','lg.undo'].forEach(function(k){ try{ localStorage.removeItem(k); }catch(e){} });
+    SYC.repo=''; SYC.token=''; SYC.on=0; SYC.at=0; SYC.rev=0; SYC.wipe=0; SYC.prefer=''; SYS.st=''; SYS.msg=''; SYS.ask=0; SYS.busy=0; SYS.again=0; clearTimeout(SYS.timer); UI.syRepo=null; UI.syTok=''; UI.gsync=0; UI.syRedraw=0; };
+  var type=function(id,v){ var e=$(id); if(e){ e.value=v; e.dispatchEvent(new Event('input',{bubbles:true})); } return !!e; };
+  var link=async function(repo,tok){ if(!type('syrepo',repo)) UI.syRepo=repo; if(!type('sytok',tok)) UI.syTok=tok; await syConnect(); while(SYS.busy) await tick(); }, idle=async function(){ await tick(); while(SYS.busy) await tick(); };
+  try{
+    // 6a. merging two copies that started from the same state
+    var M=function(b,l,r,local){ var c={n:0,local:!!local}; return [syMerge(b,l,r,c),c.n]; };
+    if(J(M({a:'x',b:'y'},{a:'x2',b:'y'},{a:'x',b:'y2'}))!==J([{a:'x2',b:'y2'},0])) throw 'merge two sides';
+    if(J(M({a:'x'},{a:''},{a:'x'}))!==J([{a:''},0])) throw 'merge erase';
+    if(J(M({a:'x'},{a:'l'},{a:'r'},false))!==J([{a:'r'},1])||J(M({a:'x'},{a:'l'},{a:'r'},true))!==J([{a:'l'},1])) throw 'merge conflict';
+    if(J(M(undefined,{q:'',t:[{t:'',st:0},{t:'',st:0}],strip:'    '},{q:'적은 것',t:[{t:'a',st:1},{t:'',st:0}],strip:'ff  '}))!==J([{q:'적은 것',t:[{t:'a',st:1},{t:'',st:0}],strip:'ff  '},0])) throw 'merge blank against filled';
+    if(J(M({t:[{t:'a'},{t:'b'}]},{t:[{t:'a1'},{t:'b'}]},{t:[{t:'a'},{t:'b1'}]}))!==J([{t:[{t:'a1'},{t:'b1'}]},0])) throw 'merge list items';
+    var s0=new Array(37).join(' '), sm=M({strip:s0},{strip:'ff'+s0.slice(2)},{strip:s0.slice(0,10)+'hh'+s0.slice(12)});
+    if(sm[0].strip!=='ff'+s0.slice(2,10)+'hh'+s0.slice(12)||sm[1]!==0||M({strip:s0},{strip:'f'+s0.slice(1)},{strip:'h'+s0.slice(1)},true)[0].strip.charAt(0)!=='f') throw 'merge strip';
+    if(J(M({d:{1:{q:'a'},2:{q:'b'}}},{d:{}},{d:{1:{q:'a'},2:{q:'b'}}}))!==J([{d:{}},0])) throw 'merge erase all';
+    if(J(M({n:'5'},{n:5},{n:'6'}))!==J([{n:'6'},0])) throw 'merge number text';
+    if(J(M({l:['a']},{l:['a','b']},{l:['a','c','d']},false))!==J([{l:['a','c','d']},1])) throw 'merge lists of different length';
+    if(!syEmpty({a:'',b:[0,{c:' '}],d:null})||syEmpty({a:[{b:'x'}]})||!sySame({a:1,b:''},{a:1})||sySame({a:1},{a:2})||sySame({a:1},{a:1,b:'x'})||!sySame(undefined,{a:[]})) throw 'merge empty';
+    if(syB64d(syB64e('한글 ✓ é'))!=='한글 ✓ é'||syB64d('7ZWc\n6riA')!=='한글') throw 'base64';
+    if(J(syFill({q:'x',todos:[{t:'a'}]},dayBlank()).todos.length)!=='8'||syFill({q:'x'},dayBlank()).strip.length!==36||syFill('엉뚱한 값',dayBlank()).q!=='') throw 'fill';
+
+    // 6b. linking: a wrong form, a public repository, a wrong token, then the first upload
+    forget(); demo(); S.mod=1000; UI.tab='set'; render();
+    if(vt().indexOf('기기 간 동기화')<0||!$('syrepo')||!$('sytok')||$('sybar')) throw 'sync form';
+    await link('me','x'); if(SYS.st!=='form'||syOn()||$('symsg').textContent.indexOf('아이디/저장소이름')<0) throw 'sync form check';
+    GH.priv=false; await link('me/data',GH.tok); if(syOn()||SYS.st!=='pub'||GH.file!==null||$('symsg').textContent.indexOf('비공개')<0||$('sytok').value!==GH.tok) throw 'sync refuses a public repository';
+    GH.priv=true; await link('https://github.com/me/data.git','github_pat_wrongwrongwrongwrong'); if(syOn()||SYS.st!=='auth') throw 'sync wrong token';
+    await link('me/data',GH.tok);
+    if(!syOn()||SYS.st!=='ok'||GH.puts!==1||hub().doc.days[9].todos[0].t!=='제안서 초안 끝내기'||hub().app!=='life-growth-planner'||hub().mod!==1000||!localStorage.getItem('lg.base')) throw 'sync first upload '+SYS.st+' '+SYS.msg;
+    if(localStorage.getItem('lg.sync').indexOf(GH.tok)<0||J(S).indexOf(GH.tok)>=0||GH.file.indexOf(GH.tok)>=0||hub().doc.alarms||hub().doc.cal) throw 'sync keeps the token and device settings on the device';
+    if(vt().indexOf('연결됨')<0||vt().indexOf('me/data')<0||$('sytok')) throw 'sync linked card';
+    await sySync(); if(GH.puts!==1) throw 'sync nothing to send';
+
+    // 6c. this device and another one take turns, then write at the same time
+    eday(8); eweek(2);
+    setp('days.9.q','폰에서 고침'); await sySync(); if(GH.puts!==2||hub().doc.days[9].q!=='폰에서 고침'||hub().mod!==S.mod) throw 'sync upload';
+    other(function(d){ d.days[8].diary[0]='맥에서 쓴 일기'; d.days[11]={q:'맥에서 만든 날'}; }); await sySync();
+    if(S.days[8].diary[0]!=='맥에서 쓴 일기'||S.days[11].q!=='맥에서 만든 날'||S.days[11].todos.length!==8||GH.puts!==2||S.days[9].q!=='폰에서 고침') throw 'sync download';
+    UI.tab='today'; UI.n=11; render(); if(vt().indexOf('ERROR')>=0||vt().indexOf('맥에서 만든 날')<0&&!document.querySelector('[data-p="days.11.q"]')) throw 'sync incomplete record is drawn';
+    setp('days.9.diary.1','폰 일기'); other(function(d){ d.days[10].q='맥 질문'; }); await sySync();
+    if(S.days[10].q!=='맥 질문'||hub().doc.days[9].diary[1]!=='폰 일기'||hub().doc.days[10].q!=='맥 질문'||GH.puts!==3) throw 'sync both sides';
+    setp('days.9.change','폰 변경'); GH.hook=function(){ other(function(d){ d.weeks[2].fix='맥이 사이에 끼어듦'; }); }; await sySync();
+    if(SYS.st!=='ok'||hub().doc.days[9].change!=='폰 변경'||hub().doc.weeks[2].fix!=='맥이 사이에 끼어듦'||S.weeks[2].fix!=='맥이 사이에 끼어듦') throw 'sync overtaken while writing';
+    setp('days.9.q','폰이 나중'); other(function(d){ d.days[9].q='맥이 먼저'; },S.mod-5000); await sySync(); if(S.days[9].q!=='폰이 나중'||hub().doc.days[9].q!=='폰이 나중') throw 'sync same field, this device later';
+    setp('days.9.q','폰이 먼저'); other(function(d){ d.days[9].q='맥이 나중'; },S.mod+5000); await sySync(); if(S.days[9].q!=='맥이 나중'||hub().doc.days[9].q!=='맥이 나중') throw 'sync same field, other device later';
+    // GitHub answers once with the file as it was two uploads ago: nothing here may go back to that, and what is new still gets sent
+    var was=[GH.file,GH.n]; setp('days.9.q','한 번 더 고침'); await sySync(); setp('days.9.cut1','그 다음에 적은 줄'); await sySync();
+    if(hub().rev!==SYC.rev||hub().doc.days[9].cut1!=='그 다음에 적은 줄') throw 'sync counts uploads';
+    GH.past=was; await sySync(); if(S.days[9].q!=='한 번 더 고침'||S.days[9].cut1!=='그 다음에 적은 줄'||hub().doc.days[9].q!=='한 번 더 고침'||SYS.st!=='ok') throw 'sync answer from the past, nothing to send';
+    GH.past=was; setp('days.9.cut2','과거 답 뒤에 적은 줄'); await sySync();
+    if(S.days[9].q!=='한 번 더 고침'||S.days[9].cut1!=='그 다음에 적은 줄'||hub().doc.days[9].cut1!=='그 다음에 적은 줄'||hub().doc.days[9].cut2!=='과거 답 뒤에 적은 줄'||SYS.st!=='ok') throw 'sync answer from the past, something to send';
+    // what arrives while a field is being typed in is drawn after the field is left
+    UI.tab='today'; UI.n=9; render(); var box=document.querySelector('[data-p="days.9.if1"]'); box.focus(); box.value='치는 중'; setp('days.9.if1','치는 중');
+    other(function(d){ d.days[9].if2='맥에서 온 줄'; }); await sySync();
+    if(document.activeElement!==box||!UI.syRedraw||S.days[9].if2!=='맥에서 온 줄'||S.days[9].if1!=='치는 중'||hub().doc.days[9].if1!=='치는 중') throw 'sync while typing';
+    box.blur(); syShow(); if(UI.syRedraw||document.querySelector('[data-p="days.9.if2"]').value!=='맥에서 온 줄') throw 'sync drawn after typing';
+
+    // 6d. a second device: empty, has opened a few pages, then links from the first page
+    var before=GH.file, puts=GH.puts; forget(); S=fresh(); UI.tab='today'; render();
+    if(!$('gbtn')||!document.querySelector('[data-a=sygate]')) throw 'sync link on the first page';
+    ACT.sygate(); if(!$('syrepo')||!$('gbtn')) throw 'sync form on the first page';
+    eday(9); eday(10); eweek(2);                                         // blank records, as left behind by merely opening a page
+    await link('me/data',GH.tok);
+    if(!syOn()||SYS.st!=='ok'||needGoals()||$('gbtn')||S.start!==hub().doc.start||S.days[9].q!=='한 번 더 고침'||S.days[9].todos[0].t!=='제안서 초안 끝내기'||GH.file!==before||GH.puts!==puts) throw 'sync second device';
+    // the records disappear from this device without "erase everything": the file is not emptied, the records come back
+    S=fresh(); await sySync(); if(S.days[9].q!=='한 번 더 고침'||GH.file!==before||GH.puts!==puts) throw 'sync lost records';
+    if(!localStorage.getItem('lg.undo')) throw 'sync undo copy';
+    // offline, then a token that stopped working, then back
+    GH.net=true; setp('days.9.q','보내지 못한 글'); await sySync(); if(SYS.st!=='off'||GH.file!==before) throw 'sync offline';
+    GH.net=false; var good=GH.tok; GH.tok='github_pat_rotatedrotatedrotated'; await sySync(); UI.tab='today'; UI.n=9; render();
+    if(SYS.st!=='auth'||!$('sybar')||$('v').firstElementChild.id!=='sybar'||S.days[9].q!=='보내지 못한 글') throw 'sync token stopped working';
+    GH.tok=good; SYC.token=good; await sySync(); if(SYS.st!=='ok'||$('sybar')||hub().doc.days[9].q!=='보내지 못한 글') throw 'sync resumes';
+    // "erase everything" is meant: it empties the file too, after a warning that says so
+    UI.tab='set'; render(); ACT.reset(); await idle();
+    if(asked.length!==1||asked[0].indexOf('다른 기기')<0||Object.keys(hub().doc.days).length||!syEmpty(hub().doc.board)||hub().doc.start||SYC.wipe||!$('gbtn')) throw 'sync erase everything';
+
+    // 6e. a device that already has records of its own links to a repository that has others: it asks before touching either
+    forget(); demo(); S.mod=Date.now(); await link('me/data',GH.tok); if(!syOn()||hub().doc.days[9].todos[0].t!=='제안서 초안 끝내기') throw 'sync refill';
+    forget(); S.board.goals[0].t='이 기기에서 따로 적은 목표'; UI.tab='set'; render(); await link('me/data',GH.tok);
+    if(syOn()||SYS.ask!==1||vt().indexOf('어느 쪽을 남길지')<0||hub().doc.board.goals[0].t==='이 기기에서 따로 적은 목표') throw 'sync asks which side';
+    ACT.sypick(null,null,'remote'); await idle(); if(!syOn()||S.board.goals[0].t!==hub().doc.board.goals[0].t||S.board.goals[0].t==='이 기기에서 따로 적은 목표') throw 'sync keeps the repository';
+    forget(); S.board.goals[0].t='이 기기 목표가 남는다'; await link('me/data',GH.tok); ACT.sypick(null,null,'local'); await idle();
+    if(!syOn()||hub().doc.board.goals[0].t!=='이 기기 목표가 남는다') throw 'sync keeps this device';
+    // unlinking forgets the token
+    UI.tab='set'; render(); ACT.syoff(); if(syOn()||localStorage.getItem('lg.sync').indexOf(good)>=0||localStorage.getItem('lg.base')||!$('syrepo')||$('syrepo').value!=='me/data') throw 'sync unlink';
+    out.push('sync ok');
+  } finally { window.fetch=realFetch; window.confirm=realConfirm; forget(); }
 }
 function selftest(){
   try{
@@ -752,14 +1088,15 @@ function selftest(){
       if(norm({}).upd.auto!==1||norm({upd:{auto:0}}).upd.auto!==0||norm({upd:{skip:'7'}}).upd.skip!==7||fresh().upd.auto!==1) throw 'upd norm';
       out.push('update ok');
     } finally { window.alert=realAlert; if(real===undefined) delete window.Android; else window.Android=real; }
-    document.title='SELFTEST OK '+out.join(' | ');
+    document.title='SELFTEST RUNNING sync';
+    syTests(out).then(function(){ document.title='SELFTEST OK '+out.join(' | '); },function(e){ document.title='SELFTEST FAIL '+(e&&e.stack||e); });
   }catch(e){ document.title='SELFTEST FAIL '+(e&&e.stack||e); }
 }
 if(location.hash==='#selftest') selftest();
 else {
   if(location.hash.indexOf('#demo')===0){ demo(); var a=location.hash.split(':'); UI.tab=a[1]||'today'; if(a[2]) UI.sub=a[2]; if(a[3]){ UI.n=+a[3]; UI.wk=+a[3]; } }
   if(location.hash.indexOf('#gate')===0){ S=fresh(); if(location.hash==='#gatemiss'){ eboard().goals[0]={t:'3월 말까지 신규 고객 30명',why:'매출의 바닥을 올리려고',act:'문의 고객에게 전화',n:'5'}; } }   // preview states for screenshots
-  pushAlarms(); render(); askOnce(); updAuto();
+  pushAlarms(); render(); askOnce(); updAuto(); syStart();
   if(location.hash==='#gatemiss') ACT.start();
 }
 </script>

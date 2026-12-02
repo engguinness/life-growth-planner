@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        js("window.flush && window.flush()");
+        js("window.flush && window.flush(); window.onPause && window.onPause()");   // save, then send to the other devices if they are linked
     }
 
     @Override
