@@ -28,8 +28,20 @@ data = json.load(open('web/data.json', encoding='utf-8'))
 ver = re.search(r'android:versionName="([^"]+)"', open('app/AndroidManifest.xml', encoding='utf-8').read()).group(1)
 page = t.replace('__DATA__', json.dumps(data, ensure_ascii=False)).replace('__VER__', ver)
 os.makedirs('docs', exist_ok=True)
-for path in ('app/assets/index.html', 'docs/index.html'):
-    open(path, 'w', encoding='utf-8').write(page)
+open('app/assets/index.html', 'w', encoding='utf-8').write(page)
+# The browser copy can be installed like an app: iPad/iPhone "Add to Home Screen", Mac Safari "Add to Dock", Chrome "Install".
+# It then opens in a window of its own with this icon (docs/icon-*.png are kept in the repository).
+TITLE = '<title>LIFE &amp; GROWTH</title>'
+HEAD = (TITLE + '\n<link rel="manifest" href="manifest.webmanifest">\n<link rel="apple-touch-icon" href="icon-180.png">\n'
+        '<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">\n<meta name="apple-mobile-web-app-capable" content="yes">\n'
+        '<meta name="mobile-web-app-capable" content="yes">\n<meta name="apple-mobile-web-app-title" content="L&amp;G 플래너">\n'
+        '<meta name="apple-mobile-web-app-status-bar-style" content="default">\n<meta name="theme-color" content="#f2f4f6">')
+assert page.count(TITLE) == 1
+open('docs/index.html', 'w', encoding='utf-8').write(page.replace(TITLE, HEAD, 1))
+json.dump({'name': 'LIFE & GROWTH 플래너', 'short_name': 'L&G 플래너', 'start_url': './', 'scope': './', 'display': 'standalone', 'lang': 'ko',
+           'background_color': '#f2f4f6', 'theme_color': '#f2f4f6',
+           'icons': [{'src': 'icon-192.png', 'sizes': '192x192', 'type': 'image/png'}, {'src': 'icon-512.png', 'sizes': '512x512', 'type': 'image/png'}]},
+          open('docs/manifest.webmanifest', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 open('docs/.nojekyll', 'w').close()
 PY
 VER=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' app/AndroidManifest.xml)
