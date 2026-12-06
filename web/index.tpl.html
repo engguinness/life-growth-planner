@@ -239,6 +239,16 @@ button:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .hbtb td{color:var(--g);font-size:11px;padding:8px 2px}
 .hbtb td:first-child{text-align:left;color:var(--ink);font-weight:600;font-size:12.5px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:8px}
 .hbtb td:last-child b{color:var(--ink)}
+.lad{position:relative;margin-top:8px}
+.lad:before{content:"";position:absolute;left:4px;top:22px;bottom:22px;width:2px;background:var(--ln);border-radius:1px}
+.lad .row>label{position:relative;padding-left:18px;width:80px}
+.lad .row>label:before{content:"";position:absolute;left:0;top:50%;width:10px;height:10px;margin-top:-5px;border-radius:50%;background:#fff;border:2px solid var(--g);box-sizing:border-box}
+.l3w{flex:1;min-width:0;padding:8px 2px}
+.l3{display:block;padding:2px 0;font-size:13.5px;line-height:1.4}
+.l3 b{color:var(--g);font-size:12px;margin-right:7px}
+.lno{color:#b0b8c1;font-size:13px}
+.lfl{display:block;width:100%;text-align:left;font-size:12.5px;color:var(--sub);background:var(--fill);border-radius:10px;padding:9px 10px;margin:0 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lfl span{color:var(--g);font-weight:700;font-size:11px;letter-spacing:.04em;margin-right:8px}
 </style>
 </head>
 <body>
@@ -691,6 +701,25 @@ function updPaint(){
 function updAuto(){ if(hasUpd()&&S.upd.auto){ try{ Android.updCheck(false); }catch(e){} } }
 // ---- goals on the day page: the three goal sentences, today's step for each, and this week's count ----
 function goalCount(wk,g){ var c=0; for(var i=1;i<=6;i++){ var D=S.days[(wk-1)*7+i]; if(D&&D.goals&&D.goals[g]&&+D.goals[g].c) c++; } return c; }
+// ---- the life goal and the way down from it: life -> 5 years -> 1 year (written here) -> this program's three goals -> this week's actions -> today's steps
+// (the last three are read from where they are already written). Kept in board.life, inside the record the sync already carries.
+function lifeOf(){ var B=eboard(), L=B.life; if(!L||typeof L!=='object'||Array.isArray(L)) L=B.life={}; ['t','why','y5','y1'].forEach(function(k){ if(L[k]==null) L[k]=''; }); return L; }
+function lifeLine(){ var t=String(lifeOf().t||'').trim(); return t?'<button class="lfl" data-a="tab" data-v="board"><span>인생 목표</span>'+esc(t)+'</button>':''; }
+function lifeCard(){
+  var L=lifeOf(), B=eboard(), P='board.life.', n=clampN(todayN()||1), wk=Math.ceil(n/7), W=S.weeks[wk], D=S.days[n];
+  var three=function(f,empty){ var h=[0,1,2].map(function(g){ var v=String(f(g)||'').trim(); return v?'<span class="l3"><b>0'+(g+1)+'</b>'+esc(v)+'</span>':''; }).join('');
+    return '<div class="l3w">'+(h||'<span class="lno">'+empty+'</span>')+'</div>'; };
+  return card('LIFE','인생 목표 · 여기서 거꾸로 쪼개 내려옵니다',
+    '<textarea class="in gin" rows="2" data-p="'+P+'t" placeholder="끝내 이루고 싶은 것 한 문장">'+esc(L.t)+'</textarea>'+
+    '<div class="lad">'+row('왜',I(P+'why','이것이 내게 중요한 까닭'))+
+    row('5년 뒤',I(P+'y5','거기 닿으려면 5년 뒤엔 어디까지'))+
+    row('1년 뒤',I(P+'y1','5년 뒤에 닿으려면 1년 뒤엔 무엇이'))+
+    row(S.months===1?'한 달':'석 달',three(function(g){ return B.goals[g].t; },'아래 세 가지 목표에서 정합니다'))+
+    row('이번 주',three(function(g){ return (W&&W.acts&&W.acts[g]&&W.acts[g].t)||B.goals[g].act; },'주 탭의 설계에서 정합니다'))+
+    row('오늘',three(function(g){ return D&&D.goals&&D.goals[g]&&D.goals[g].t; },'오늘 탭의 한 걸음에 적습니다'))+'</div>'+
+    '<details class="syh"><summary>막히면 · 세 가지 질문</summary><ol><li>10년 뒤 평범한 화요일 저녁, 어디서 누구와 무엇을 하고 있으면 좋겠는가?</li>'+
+    '<li>돈을 받지 않아도 계속하고 싶은 일은 무엇인가?</li><li>지금 시작하지 않으면 5년 뒤 가장 아쉬울 한 가지는 무엇인가?</li></ol></details>');
+}
 // ---- habits: named on the board (board.habits[i].t, HN slots), ticked on the day page (days[n].hb[i]). A slot keeps its history when renamed.
 // Both live inside records the sync already carries, and an older version leaves fields it does not know alone, so the file format is unchanged.
 function hbList(){ var B=eboard(); if(!Array.isArray(B.habits)) B.habits=[]; for(var i=0;i<HN;i++) if(!B.habits[i]||typeof B.habits[i]!=='object') B.habits[i]={t:''}; return B.habits; }
@@ -725,7 +754,7 @@ function goalsCard(n,wk,d){
   var B=eboard(), W=eweek(wk), P='days.'+n+'.goals.';
   if(d!==7) eday(n);
   return card('GOALS',(d===7?'세 가지 목표 · 이번 주에 한 횟수':'오늘의 한 걸음 · 숫자는 이번 주 횟수')+'<button class="lk" data-a="tab" data-v="board">고치기 ›</button>',
-    [0,1,2].map(function(g){ var G=B.goals[g], plan=W.acts[g].n||G.n, cnt=goalCount(wk,g);
+    lifeLine()+[0,1,2].map(function(g){ var G=B.goals[g], plan=W.acts[g].n||G.n, cnt=goalCount(wk,g);
       return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b><span class="gtx">'+esc(G.t)+'</span><span class="gcnt">'+cnt+(plan?' / '+esc(plan):'')+'회</span></div>'+
         (d===7?'':'<div class="t" style="padding-left:34px">'+chk(P+g+'.c')+I(P+g+'.t',W.acts[g].t||G.act||'오늘의 한 걸음')+'</div>')+'</div>'; }).join(''));
 }
@@ -821,7 +850,7 @@ function vWeek(){
 }
 function vBoard(){
   var B=eboard(), P='board.';
-  return card('GOALS','세 가지 목표 · 하루 장의 목표 줄은 여기서 나옵니다',[0,1,2].map(function(g){return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b>'+I(P+'goals.'+g+'.t','언제까지 무엇을 얼마나','core')+'</div><div class="t" style="padding-left:34px">'+I(P+'goals.'+g+'.why','왜 원하는가')+'</div><div class="t" style="padding-left:34px;gap:6px">'+I(P+'goals.'+g+'.act','매주 할 행동')+Nn(P+'goals.'+g+'.n','주 몇 회')+'</div></div>';}).join(''))+
+  return lifeCard()+card('GOALS','세 가지 목표 · 하루 장의 목표 줄은 여기서 나옵니다',[0,1,2].map(function(g){return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b>'+I(P+'goals.'+g+'.t','언제까지 무엇을 얼마나','core')+'</div><div class="t" style="padding-left:34px">'+I(P+'goals.'+g+'.why','왜 원하는가')+'</div><div class="t" style="padding-left:34px;gap:6px">'+I(P+'goals.'+g+'.act','매주 할 행동')+Nn(P+'goals.'+g+'.n','주 몇 회')+'</div></div>';}).join(''))+
     habitsEdit()+
     card('STAR','꼭 할 일의 기준과 시간 잡는 법',row('★ =',I(P+'star','오늘 안 하면 목표의 숫자가 멈추는 일'))+row('나의 배수',Nn(P+'mult','1.0')+'<span class="hint">예상 분에 곱해서 시간을 잡습니다</span>'))+
     card('IF – THEN','자주 걸리는 상황과 그때 할 행동 · 하루 장에서 골라 씁니다',B.ifs.map(function(x,i){return '<div class="gblk">'+row('만약',I(P+'ifs.'+i+'.a',''))+row('그러면',I(P+'ifs.'+i+'.b',''))+'</div>';}).join(''))+
@@ -1128,6 +1157,16 @@ function selftest(){
       if(hbList().length!==HN||document.querySelectorAll('.hbr').length) throw 'habit board from an older version';
     })();
     out.push('habit ok');
+    (function(){ var keep=JSON.stringify(S);                                   // the life goal: written on the board, broken down to today, shown on the day page
+      UI.tab='today'; UI.n=0; render(); if(document.querySelector('.lfl')) throw 'life line without a life goal';
+      UI.tab='board'; render(); var lt=document.querySelector('textarea[data-p="board.life.t"]'); if(!lt||document.querySelectorAll('.lad .row').length!==6) throw 'life card';
+      type(lt,'가족과 시간을 자유롭게 쓰는 삶'); if(S.board.life.t!=='가족과 시간을 자유롭게 쓰는 삶') throw 'life input';
+      render(); if(document.querySelectorAll('.lad .l3').length<3||!document.querySelector('[data-p="board.life.y5"]')) throw 'life ladder';
+      UI.tab='today'; render(); var ln=document.querySelector('.lfl'); if(!ln||ln.textContent.indexOf('자유롭게')<0) throw 'life line on the day page';
+      var m=syMerge({life:{t:'',y1:''}},{life:{t:'A',y1:''}},{life:{t:'',y1:'B'}},{n:0,local:true}); if(m.life.t!=='A'||m.life.y1!=='B') throw 'life merge';
+      var old=JSON.parse(keep); delete old.board.life; S=norm(old); UI.tab='today'; UI.n=0; render(); if(lifeOf().t!==''||document.querySelector('.lfl')) throw 'life from an older version';
+    })();
+    out.push('life ok');
     var s=sums(S.days[8]); if(s.f+s.h+s.d+s.x<=0) throw 'sums'; out.push('sums '+JSON.stringify(s));
     var m=mult(2); if(Math.abs(m-(130*3)/(100*3))>0.001) throw 'mult '+m; out.push('mult '+m.toFixed(2));
     ['week','board','map','set'].forEach(function(t){ UI.tab=t; UI.sub='design'; render(); if(document.getElementById('v').textContent.indexOf('ERROR')>=0) throw 'render '+t; });
