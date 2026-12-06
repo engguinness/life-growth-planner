@@ -228,6 +228,17 @@ textarea.in.gin:focus{box-shadow:0 0 0 2px var(--g) inset}
 .btn:active,.chips button:active,.lv button:active,.brush button:active,.map button:active{transform:scale(.97)}
 button:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.btn,.chips button,.lv button,.brush button,.map button,.tg:after{transition:none}.btn:active,.chips button:active,.lv button:active,.brush button:active,.map button:active{transform:none}}
+.hbr{display:flex;align-items:center;gap:9px;min-height:44px;border-bottom:1px solid var(--fill)}
+.hbr:last-child{border-bottom:0}
+.hbt{flex:1;min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbw{display:flex;gap:4px;flex:none}
+.hbw i{width:9px;height:9px;border-radius:50%;background:var(--ln)}
+.hbw i.on{background:var(--g)}
+.hbw i.now{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink)}
+.hbn{flex:none;width:50px;text-align:right;font-size:11.5px;color:var(--mut);white-space:nowrap}
+.hbtb td{color:var(--g);font-size:11px;padding:8px 2px}
+.hbtb td:first-child{text-align:left;color:var(--ink);font-weight:600;font-size:12.5px;max-width:118px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:8px}
+.hbtb td:last-child b{color:var(--ink)}
 </style>
 </head>
 <body>
@@ -246,6 +257,7 @@ var DMARK = ['','○','→','△','×'];
 var TABS = [['today','오늘'],['week','주'],['board','오늘판'],['map','지도'],['set','설정']];
 var AMETA = {1:['아침 3분 · 오늘의 계획','질문에 한 줄, 핵심 한 줄부터 적습니다.'],2:['밤 5분 · 오늘 닫기','시간 띠를 칠하고 내일 첫 블록을 정합니다.']};
 
+var HN=8;                                   // habit slots on the board; a day keeps one mark per slot
 function fresh(){ return {v:1,start:'',months:3,days:{},weeks:{},board:null,alarms:[{id:1,h:7,m:30,on:true},{id:2,h:22,m:0,on:true}],cal:{on:0,no:0,hide:[]},upd:{auto:1,skip:0}}; }
 function load(){
   var raw=''; try{ raw = window.Android ? Android.load() : (localStorage.getItem('lg.v1')||''); }catch(e){}
@@ -286,7 +298,7 @@ function eday(n){ if(!S.days[n]) S.days[n]=dayBlank(); return S.days[n]; }
 function weekBlank(){ return {dump:Array.from({length:12},function(){return{t:'',m:0};}),acts:[0,1,2].map(function(){return{t:'',n:'',when:''};}),imp:[0,1].map(function(){return{t:'',c:0,when:''};}),budget:['','','',''],map:Array.from({length:6},function(){return{t:'',fix:''};}),rvt:'',rvp:'',if1:'',if2:'',block:'',btime:'',renew:['','','',''],
   today:[0,1,2,3].map(function(){return{t:'',c:0};}),recall:['','','','',''],goals:[0,1,2].map(function(){return{act:'',plan:'',res:'',prog:0,lv:0};}),mission:0,thief:'',counter:'',cut:'',bundle:'',fix:'',leave:'',begin:'',again:0}; }
 function eweek(k){ if(!S.weeks[k]) S.weeks[k]=weekBlank(); return S.weeks[k]; }
-function eboard(){ if(!S.board) S.board={goals:[0,1,2].map(function(){return{t:'',why:'',act:'',n:''};}),star:'',mult:'',ifs:[0,1,2].map(function(){return{a:'',b:''};}),kinds:['','','',''],target:['','','','']}; return S.board; }
+function eboard(){ if(!S.board) S.board={goals:[0,1,2].map(function(){return{t:'',why:'',act:'',n:''};}),star:'',mult:'',ifs:[0,1,2].map(function(){return{a:'',b:''};}),kinds:['','','',''],target:['','','',''],habits:Array.from({length:HN},function(){return{t:''};})}; return S.board; }
 function getp(p){ var o=S, ks=p.split('.'); for(var i=0;i<ks.length;i++){ if(o==null) return ''; o=o[ks[i]]; } return o==null?'':o; }
 function setp(p,v){ var ks=p.split('.'), o=S; for(var i=0;i<ks.length-1;i++) o=o[ks[i]]; o[ks[ks.length-1]]=v; save(); }
 function sums(D){ var r={f:0,h:0,d:0,x:0}, s=D.strip||''; for(var i=0;i<s.length;i++) if(r[s[i]]!==undefined) r[s[i]]+=0.5; return r; }
@@ -664,7 +676,7 @@ function updSet(){
   var line=nw?'<span class="st">'+esc(st.name)+'</span><button class="btn sm" data-a="updgo">업데이트 받기</button>'
     :(UI.updAsk===2&&st.err?'<span class="st no">확인하지 못했습니다</span><span class="hint">인터넷 연결을 확인해 주세요</span>'
     :(when?'<span class="st">최신 버전입니다</span>':'<span class="hint">아직 확인하지 않았습니다</span>'));
-  return card('UPDATE','새 버전 확인',row('설치된 버전','<b>'+esc(st.cur||'1.7')+'</b>')+row('새 버전',line)+
+  return card('UPDATE','새 버전 확인',row('설치된 버전','<b>'+esc(st.cur||'1.8')+'</b>')+row('새 버전',line)+
     '<div class="al"><b>앱을 열 때 확인<small>새 버전이 있으면 화면 맨 위에 알려 줍니다.</small></b><button class="tg '+(S.upd.auto?'on':'')+'" data-a="updauto"></button></div>'+
     '<button class="btn wide" data-a="updnow">'+(UI.updAsk===1?'확인하는 중…':'지금 확인')+'</button>'+
     '<p class="note">'+(nw&&st.notes?esc(st.notes)+' · ':'')+'깃허브에 올려 둔 버전 정보 한 줄만 읽습니다. 기록이나 일정은 보내지 않습니다.'+(when?' 마지막 확인 '+(when.getMonth()+1)+'월 '+when.getDate()+'일 '+hm(+st.at)+'.':'')+'</p>');
@@ -679,6 +691,36 @@ function updPaint(){
 function updAuto(){ if(hasUpd()&&S.upd.auto){ try{ Android.updCheck(false); }catch(e){} } }
 // ---- goals on the day page: the three goal sentences, today's step for each, and this week's count ----
 function goalCount(wk,g){ var c=0; for(var i=1;i<=6;i++){ var D=S.days[(wk-1)*7+i]; if(D&&D.goals&&D.goals[g]&&+D.goals[g].c) c++; } return c; }
+// ---- habits: named on the board (board.habits[i].t, HN slots), ticked on the day page (days[n].hb[i]). A slot keeps its history when renamed.
+// Both live inside records the sync already carries, and an older version leaves fields it does not know alone, so the file format is unchanged.
+function hbList(){ var B=eboard(); if(!Array.isArray(B.habits)) B.habits=[]; for(var i=0;i<HN;i++) if(!B.habits[i]||typeof B.habits[i]!=='object') B.habits[i]={t:''}; return B.habits; }
+function habits(){ return hbList().map(function(h,i){ return {i:i,t:String(h.t||'').trim()}; }).filter(function(h){ return h.t; }); }
+function hbOf(n){ var D=S.days[n]; return D&&Array.isArray(D.hb)?D.hb:[]; }
+function hbDay(n){ var D=eday(n); if(!Array.isArray(D.hb)) D.hb=[]; for(var i=0;i<HN;i++) if(D.hb[i]==null) D.hb[i]=0; return D; }
+function hbRun(i,n){ var c=0, k=+hbOf(n)[i]?n:n-1; while(k>=1&&+hbOf(k)[i]){ c++; k--; } return c; }   // days in a row up to day n; a day not ticked yet does not break the run
+function hbWeek(i,wk){ var c=0; for(var k=(wk-1)*7+1;k<=wk*7;k++) if(+hbOf(k)[i]) c++; return c; }
+function habitCard(n,wk){
+  var hs=habits();
+  if(!hs.length) return card('HABIT','매일 할 습관을 정하면 여기서 체크합니다','<button class="btn sm" style="margin:2px 0 6px" data-a="tab" data-v="board">습관 정하기</button>');
+  hbDay(n);
+  return card('HABIT','오늘 한 것에 체크 · 점은 이번 주<button class="lk" data-a="tab" data-v="board">고치기 ›</button>',
+    hs.map(function(h){ var run=hbRun(h.i,n), pips='';
+      for(var k=(wk-1)*7+1;k<=wk*7;k++) pips+='<i class="'+(+hbOf(k)[h.i]?'on':'')+(k===n?' now':'')+'"></i>';
+      return '<div class="hbr">'+chk('days.'+n+'.hb.'+h.i)+'<span class="hbt">'+esc(h.t)+'</span><span class="hbw">'+pips+'</span><span class="hbn">'+(run>1?'연속 '+run+'일':'')+'</span></div>'; }).join(''));
+}
+function habitsEdit(){
+  var L=hbList(), last=-1, h='', EX=['예) 물 2L','예) 영어 20분','예) 11시 전에 눕기'];
+  L.forEach(function(x,i){ if(String(x.t||'').trim()) last=i; });
+  var show=Math.min(HN,Math.max(3,last+2)+(UI.hbn||0));
+  for(var i=0;i<show;i++) h+='<div class="gblk"><div class="t"><b>'+(i+1)+'</b>'+I('board.habits.'+i+'.t',EX[i]||'습관')+'</div></div>';
+  return card('HABITS','매일 할 습관 · '+HN+'개까지 · 하루 장에서 체크합니다',h+(show<HN?'<button class="btn sm" style="margin:8px 0 4px" data-a="hbmore">+ 줄 추가</button>':''));
+}
+function habitWeek(wk){
+  var hs=habits(); if(!hs.length) return '';
+  var h='<table class="hbtb"><tr><th>습관</th>'+[1,2,3,4,5,6,7].map(function(d){ return '<th>'+d+'</th>'; }).join('')+'<th>계</th></tr>';
+  hs.forEach(function(x){ h+='<tr><td>'+esc(x.t)+'</td>'; for(var k=(wk-1)*7+1;k<=wk*7;k++) h+='<td>'+(+hbOf(k)[x.i]?'●':'')+'</td>'; h+='<td><b>'+hbWeek(x.i,wk)+'</b></td></tr>'; });
+  return card('HABIT','습관 · 하루 장에서 자동으로 모읍니다',h+'</table>','rv');
+}
 function goalsCard(n,wk,d){
   var B=eboard(), W=eweek(wk), P='days.'+n+'.goals.';
   if(d!==7) eday(n);
@@ -726,12 +768,12 @@ function vToday(){
   var rv=row('통제감',dots(P+'ctl',5))+'<div class="chips">'+THIEF.map(function(x,i){return '<button data-a="thief" data-v="'+i+'" class="'+(D.thief.indexOf(i)>=0?'on':'')+'">'+x+'</button>';}).join('')+'</div>'+
     CUES.map(function(c,i){return row(c,I(P+'diary.'+i,''),'cue');}).join('')+row('다시 살아도',dots(P+'again',5));
   var rf=row('내일 바꿀 것',I(P+'change','딱 하나'))+row('내일 첫 블록',I(P+'first','가장 먼저 할 일')+Tm(P+'ftime'))+(calOn()?'<div class="cbl"><button class="btn sm" data-a="caladd" data-k="first">내일 첫 블록을 캘린더에 넣기</button></div>':'');
-  return head+goalsCard(n,wk,d)+calCard(n)+card('PLAN','아침에',plan)+card('DO','하는 동안 · 붓을 고르고 칸을 문지르면 칠해집니다',doo)+card('REVIEW','밤에 · 시간 도둑을 고르고 다섯 줄',rv)+card('REFINE','내일을 위해',rf);
+  return head+goalsCard(n,wk,d)+habitCard(n,wk)+calCard(n)+card('PLAN','아침에',plan)+card('DO','하는 동안 · 붓을 고르고 칸을 문지르면 칠해집니다',doo)+card('REVIEW','밤에 · 시간 도둑을 고르고 다섯 줄',rv)+card('REFINE','내일을 위해',rf);
 }
 function vSeventh(wk,cal){
   var W=eweek(wk), P='weeks.'+wk+'.';
   var td=W.today.map(function(t,i){return '<div class="todo"><div class="tl">'+chk(P+'today.'+i+'.c')+I(P+'today.'+i+'.t','오늘 할 일')+'</div></div>';}).join('');
-  return card('TODAY','7일째 · 오늘은 돌아보고 설계하는 날입니다',td)+goalsCard(wk*7,wk,7)+(cal||'')+
+  return card('TODAY','7일째 · 오늘은 돌아보고 설계하는 날입니다',td)+goalsCard(wk*7,wk,7)+habitCard(wk*7,wk)+(cal||'')+
     '<button class="btn fill wide" data-a="toweek" data-v="review">지난 엿새 닫기 · 리뷰 쓰기</button>'+
     (wk<S.months*5?'<button class="btn wide" data-a="toweek" data-v="next">다음 엿새 열기 · W'+('0'+(wk+1)).slice(-2)+' 설계</button>':'');
 }
@@ -767,6 +809,7 @@ function vWeek(){
       '<tr class="sum"><td>합계</td><td>'+tot.f+'</td><td>'+tot.h+'</td><td>'+tot.d+'</td><td>'+tot.x+'</td><td>'+(tot.cn?(tot.ctl/tot.cn).toFixed(1):'')+'</td><td>'+tot.fo+'</td><td></td></tr></table>'+
       row('나의 배수',(m?'<b style="font-size:18px">× '+m.toFixed(2)+'</b><button class="btn sm" data-a="applym" data-v="'+m.toFixed(2)+'">오늘판에 넣기</button>':'<span class="hint">★ 줄에 예상과 실제 분을 적으면 계산됩니다</span>'))+
       row('미션 지킨 정도',dots(P+'mission',5)),'rv');
+    h+=habitWeek(k);
     h+=card('GOALS','목표 줄 · 온 거리는 한 칸이 10%',[0,1,2].map(function(g){ var G=W.goals[g], pb='<span class="pb">'; for(var j=1;j<=10;j++) pb+='<i data-a="dot" data-p="'+P+'goals.'+g+'.prog" data-v="'+j+'" class="'+(G.prog>=j?'on':'')+'"></i>'; pb+='</span>';
       return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b><span class="gtx">'+esc(B.goals[g].t)+'</span><span class="gcnt">✓ '+goalCount(k,g)+'회</span></div>'+
         (W.acts[g].t?'<div class="t" style="padding-left:34px"><span class="hint" style="margin:0">이번 주 행동 · '+esc(W.acts[g].t)+'</span></div>':'')+'<div class="t" style="padding-left:34px;gap:6px">'+Nn(P+'goals.'+g+'.act','실제')+'<span>/</span>'+Nn(P+'goals.'+g+'.plan',W.acts[g].n||'계획')+I(P+'goals.'+g+'.res','결과 숫자')+'</div><div class="t" style="padding:6px 0 0 34px">'+pb+'</div>'+
@@ -779,6 +822,7 @@ function vWeek(){
 function vBoard(){
   var B=eboard(), P='board.';
   return card('GOALS','세 가지 목표 · 하루 장의 목표 줄은 여기서 나옵니다',[0,1,2].map(function(g){return '<div class="gblk"><div class="t"><b>0'+(g+1)+'</b>'+I(P+'goals.'+g+'.t','언제까지 무엇을 얼마나','core')+'</div><div class="t" style="padding-left:34px">'+I(P+'goals.'+g+'.why','왜 원하는가')+'</div><div class="t" style="padding-left:34px;gap:6px">'+I(P+'goals.'+g+'.act','매주 할 행동')+Nn(P+'goals.'+g+'.n','주 몇 회')+'</div></div>';}).join(''))+
+    habitsEdit()+
     card('STAR','꼭 할 일의 기준과 시간 잡는 법',row('★ =',I(P+'star','오늘 안 하면 목표의 숫자가 멈추는 일'))+row('나의 배수',Nn(P+'mult','1.0')+'<span class="hint">예상 분에 곱해서 시간을 잡습니다</span>'))+
     card('IF – THEN','자주 걸리는 상황과 그때 할 행동 · 하루 장에서 골라 씁니다',B.ifs.map(function(x,i){return '<div class="gblk">'+row('만약',I(P+'ifs.'+i+'.a',''))+row('그러면',I(P+'ifs.'+i+'.b',''))+'</div>';}).join(''))+
     card('FOUR KINDS','나에게 네 종류는 · 하루 목표 시간',KINDS.map(function(k,i){return row('<i class="sw '+k[0]+'"></i> '+k[1],I(P+'kinds.'+i,k[2])+Nn(P+'target.'+i,'h'));}).join(''));
@@ -802,7 +846,7 @@ function vSet(){
     calSet()+sySet()+card('START','시작일',row('DAY 1','<input class="in tm" style="width:160px" type="date" id="st2" value="'+esc(S.start)+'">')+'<p class="note">시작일을 바꾸면 DAY 번호에 붙는 날짜만 달라지고, 적어 둔 내용은 그대로 남습니다.</p>')+
     card('BACKUP','백업','<button class="btn wide" data-a="export">파일로 내보내기</button><button class="btn wide" data-a="import">파일에서 불러오기</button><p class="note">기록은 이 휴대전화 안에만 저장됩니다. 앱을 지우거나 기기를 바꾸기 전에 내보내 두세요.</p>')+
     updSet()+card('RESET','전부 지우기','<button class="btn wide" style="border-color:#f04452;color:#f04452" data-a="reset">모든 기록 지우기</button>')+
-    '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 1.7</p>';
+    '<p class="note" style="text-align:center">LIFE &amp; GROWTH 플래너 · 버전 1.8</p>';
 }
 function render(keep){
   var y=window.scrollY, html='', gate=needGoals(), nav=document.getElementById('nav');
@@ -835,6 +879,7 @@ var ACT={
   dot:function(el,p,v){ setp(p,(+getp(p)===+v)?+v-1:+v); render(true); },
   lv:function(el,p,v){ setp(p,(+getp(p)===+v)?0:+v); render(true); },
   tog:function(el,p){ setp(p,+getp(p)?0:1); render(true); },
+  hbmore:function(){ UI.hbn=(UI.hbn||0)+1; render(true); },
   star:function(el){ var i=+el.dataset.i; if(i===0) return; var t=eday(UI.n).todos[i]; t.star=t.star?0:1; save(); render(true); },
   cyc:function(el){ var t=eday(UI.n).todos[+el.dataset.i]; t.st=(t.st+1)%4; save(); el.textContent=MARK[t.st]; },
   dump:function(el){ var x=eweek(UI.wk).dump[+el.dataset.i]; x.m=(x.m+1)%5; save(); el.textContent=DMARK[x.m]; },
@@ -1064,6 +1109,25 @@ function selftest(){
     UI.tab='today'; UI.n=0; render(); if(document.querySelector('.tile .n').textContent.indexOf('10')<0) throw 'day number';
     if($('calbox')||document.querySelector('[data-a=caladd]')) throw 'calendar outside the app';
     if(goalCount(2,0)!==3||goalCount(2,2)!==2||vt().indexOf('3 / 5회')<0) throw 'goal count';
+    (function(){ var keep=JSON.stringify(S);                                   // habits: named on the board, ticked on the day page, gathered per week
+      UI.tab='today'; UI.n=9; render(); if(document.querySelectorAll('.hbr').length||vt().indexOf('습관 정하기')<0) throw 'habit empty state';
+      hbList()[0].t='물 2L'; hbList()[2].t=' 영어 20분 '; render();
+      if(document.querySelectorAll('.hbr').length!==2||document.querySelectorAll('.hbr .hbw i').length!==14) throw 'habit rows';
+      ACT.tog(null,'days.9.hb.0'); if(S.days[9].hb.length!==HN||S.days[9].hb[0]!==1||hbWeek(0,2)!==1||document.querySelectorAll('.hbw i.on').length!==1) throw 'habit tick';
+      hbDay(8).hb[0]=1; hbDay(10).hb[0]=1; if(hbRun(0,10)!==3||hbRun(0,11)!==3||hbRun(0,12)!==0||hbRun(2,10)!==0||hbWeek(0,2)!==3) throw 'habit run';
+      UI.n=10; render(); if(vt().indexOf('연속 3일')<0) throw 'habit streak text';
+      UI.n=14; render(); if(document.querySelectorAll('.hbr').length!==2||!document.querySelector('[data-a=toweek]')) throw 'habit on the seventh day';
+      UI.tab='board'; render(); if(document.querySelectorAll('[data-p^="board.habits."]').length!==4) throw 'habit editor';
+      ACT.hbmore(); if(document.querySelectorAll('[data-p^="board.habits."]').length!==5) throw 'habit more';
+      UI.tab='week'; UI.wk=2; UI.sub='review'; render(); if(!document.querySelector('.hbtb')||document.querySelectorAll('.hbtb tr').length!==3||vt().indexOf('●')<0) throw 'habit week table';
+      var b={1:{hb:[0,0,0,0,0,0,0,0]}}, l={1:{hb:[1,0,0,0,0,0,0,0]}}, r={1:{hb:[0,0,1,0,0,0,0,0],q:'x'}}, m=syMerge(b,l,r,{n:0,local:true});
+      if(m[1].hb.join('')!=='10100000'||m[1].q!=='x') throw 'habit merge';
+      m=syMerge({1:{q:''}},{1:{q:''}},{1:{q:'',hb:[0,1,0,0,0,0,0,0]}},{n:0,local:true}); if(!m[1].hb||m[1].hb[1]!==1) throw 'habit merge with an older version';
+      if(!syEmpty({1:{hb:[0,0,0,0,0,0,0,0]}})) throw 'habit emptiness';
+      var old=JSON.parse(keep); delete old.board.habits; S=norm(old); UI.tab='today'; UI.n=0; UI.hbn=0; UI.sub='design'; render();
+      if(hbList().length!==HN||document.querySelectorAll('.hbr').length) throw 'habit board from an older version';
+    })();
+    out.push('habit ok');
     var s=sums(S.days[8]); if(s.f+s.h+s.d+s.x<=0) throw 'sums'; out.push('sums '+JSON.stringify(s));
     var m=mult(2); if(Math.abs(m-(130*3)/(100*3))>0.001) throw 'mult '+m; out.push('mult '+m.toFixed(2));
     ['week','board','map','set'].forEach(function(t){ UI.tab=t; UI.sub='design'; render(); if(document.getElementById('v').textContent.indexOf('ERROR')>=0) throw 'render '+t; });
