@@ -1,6 +1,6 @@
 {
- "versionCode": 7,
- "versionName": "1.6",
- "apk": "LIFE-GROWTH-Planner-v1.6.apk",
- "notes": "기기 간 동기화: 휴대전화와 컴퓨터가 같은 기록을 씁니다 (설정 → SYNC)"
+ "versionCode": 8,
+ "versionName": "1.7",
+ "apk": "LIFE-GROWTH-Planner-v1.7.apk",
+ "notes": "화면을 새로 그렸습니다: 굵은 글씨, 흰 둥근 카드, 파랑 포인트. 기록과 기능은 그대로입니다."
 }
