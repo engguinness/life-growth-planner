@@ -249,6 +249,29 @@ button:focus-visible{outline:2px solid var(--g);outline-offset:2px}
 .lno{color:#b0b8c1;font-size:13px}
 .lfl{display:block;width:100%;text-align:left;font-size:12.5px;color:var(--sub);background:var(--fill);border-radius:10px;padding:9px 10px;margin:0 0 8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lfl span{color:var(--g);font-weight:700;font-size:11px;letter-spacing:.04em;margin-right:8px}
+/* ---- wider screens. From 640px the single column gets more room. From 1024px (a tablet on its side, a computer) the tabs
+   move to a rail on the left and the cards run in two columns, three from 1480px. Columns are fixed where it matters:
+   on the day page the morning stays left and the day and the evening go right, as on the paper spread. ---- */
+@media (min-width:640px){ #v{max-width:720px} }
+@media (min-width:1024px) and (min-height:560px){
+  body{padding-left:188px}
+  body.gate{padding-left:0}
+  nav{right:auto;top:0;bottom:0;width:188px;flex-direction:column;justify-content:flex-start;gap:4px;padding:22px 12px;box-shadow:1px 0 0 var(--ln)}
+  nav:before{content:"LIFE & GROWTH";font-size:12px;font-weight:800;letter-spacing:.14em;color:var(--ink);padding:2px 12px 18px}
+  nav button{flex:none;width:100%;height:46px;flex-direction:row;justify-content:flex-start;gap:10px;padding:0 12px;border-radius:12px;font-size:14.5px}
+  nav button i{width:4px;height:18px}
+  nav button.on{background:var(--fill)}
+  #v{max-width:1040px;padding:24px 24px 40px;column-count:2;column-gap:16px}
+  #v>*{break-inside:avoid}
+  #v>*:not(.card){column-span:all}
+  body.gate #v,body[data-tab=map] #v{column-count:1;max-width:680px}
+  body[data-tab=today] .c-do,body[data-tab=board] .c-habits,body[data-tab=week] .c-place{break-before:column}
+}
+@media (min-width:1480px) and (min-height:560px){
+  #v{max-width:1500px;column-count:3}
+  body[data-tab=today] .c-do,body[data-tab=week] .c-place{break-before:auto}
+  body[data-tab=today] .c-plan,body[data-tab=today] .c-review,body[data-tab=board] .c-ifthen,body[data-tab=week] .c-choose,body[data-tab=week] .c-place{break-before:column}
+}
 </style>
 </head>
 <body>
@@ -321,7 +344,7 @@ function I(p,ph,cls,attr){ return '<input class="in '+(cls||'')+'" data-p="'+p+'
 function Nn(p,ph){ return I(p,ph,'num','inputmode="decimal"'); }
 function Tm(p){ return '<input class="in tm" type="time" data-p="'+p+'" value="'+esc(getp(p))+'">'; }
 function dots(p,n,cls){ var v=+getp(p)||0, h='<span class="dots '+(cls||'')+'">'; for(var i=1;i<=(n||5);i++) h+='<i data-a="dot" data-p="'+p+'" data-v="'+i+'" class="'+(v>=i?'on':'')+'"></i>'; return h+'</span>'; }
-function card(tag,title,inner,cls){ return '<section class="card '+(cls||'')+'"><h2><b>'+tag+'</b>'+(title||'')+'</h2>'+inner+'</section>'; }
+function card(tag,title,inner,cls){ return '<section class="card c-'+String(tag).toLowerCase().replace(/[^a-z]+/g,'')+' '+(cls||'')+'"><h2><b>'+tag+'</b>'+(title||'')+'</h2>'+inner+'</section>'; }
 function row(lab,inner,lcls){ return '<div class="row"><label class="'+(lcls||'')+'">'+lab+'</label><div class="rx">'+inner+'</div></div>'; }
 function chk(p){ return '<button class="chk" data-a="tog" data-p="'+p+'">'+(+getp(p)?'✓':'')+'</button>'; }
 
@@ -883,6 +906,7 @@ function render(keep){
   catch(e){ html='<section class="card"><h2><b>ERROR</b></h2><p class="note">'+esc(e&&e.stack||e)+'</p></section>'; }
   var ub=''; try{ ub=updBar()+syBar(); }catch(e){}
   document.getElementById('v').innerHTML=ub+html;
+  document.body.dataset.tab=gate?'gate':UI.tab;
   nav.style.display=gate?'none':'';                       // no tabs until the goals are in: there is nowhere else to go
   nav.innerHTML=gate?'':TABS.map(function(t){return '<button data-a="tab" data-v="'+t[0]+'" class="'+(UI.tab===t[0]?'on':'')+'"><i></i>'+t[1]+'</button>';}).join('');
   document.body.className=gate?'gate':'';
